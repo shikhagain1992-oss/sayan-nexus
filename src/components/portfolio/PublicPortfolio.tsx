@@ -20,6 +20,7 @@ import {
 import DOMPurify from 'dompurify';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
+import { fetchNexusApi, resolvePublicAssetUrl } from '../../lib/apiClient';
 import { useNexus } from '../../context/NexusContext';
 import { BrandLogo, ProfilePhotoFrame } from '../common/BrandLogo';
 import { ProjectDetailModal } from './ProjectDetailModal';
@@ -152,17 +153,81 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
   const fetchGitHubActivity = async (usernameToFetch: string) => {
     const clean = usernameToFetch.trim();
     if (!clean) return;
+    if (!/^[a-zA-Z0-9-]{1,39}$/.test(clean)) {
+      setGhError('Invalid GitHub username format.');
+      setGhData(null);
+      return;
+    }
     setGhLoading(true);
     setGhError(null);
     try {
-      const res = await fetch(`/api/github/${encodeURIComponent(clean)}`);
-      const data = await res.json();
-      if (!res.ok) {
-        setGhError(data?.error || 'Unable to load GitHub profile.');
-        setGhData(null);
-      } else {
-        setGhData(data as GitHubData);
+      const apiResp = await fetchNexusApi<GitHubData>(`/api/github/${encodeURIComponent(clean)}`);
+      if (apiResp.ok && apiResp.data) {
+        setGhData(apiResp.data);
+        return;
       }
+
+      // On static GitHub Pages without VITE_API_BASE_URL, query GitHub's public REST API directly
+      if (apiResp.backendUnavailable) {
+        const ghHeaders = { Accept: 'application/vnd.github+json' };
+        const [profileRes, reposRes, eventsRes] = await Promise.all([
+          fetch(`https://api.github.com/users/${encodeURIComponent(clean)}`, { headers: ghHeaders }),
+          fetch(`https://api.github.com/users/${encodeURIComponent(clean)}/repos?sort=updated&per_page=6`, {
+            headers: ghHeaders,
+          }),
+          fetch(`https://api.github.com/users/${encodeURIComponent(clean)}/events/public?per_page=10`, {
+            headers: ghHeaders,
+          }),
+        ]);
+        if (!profileRes.ok) {
+          setGhError(
+            profileRes.status === 404
+              ? `GitHub user "${clean}" was not found.`
+              : `GitHub API returned status ${profileRes.status}.`
+          );
+          setGhData(null);
+          return;
+        }
+        const profile = await profileRes.json();
+        const repos = reposRes.ok ? await reposRes.json() : [];
+        const events = eventsRes.ok ? await eventsRes.json() : [];
+        setGhData({
+          profile: {
+            login: profile.login,
+            name: profile.name,
+            avatarUrl: profile.avatar_url,
+            bio: profile.bio,
+            publicRepos: profile.public_repos ?? 0,
+            followers: profile.followers ?? 0,
+            following: profile.following ?? 0,
+            htmlUrl: profile.html_url,
+          },
+          repos: Array.isArray(repos)
+            ? repos.map((r: Record<string, unknown>) => ({
+                id: Number(r.id) || 0,
+                name: String(r.name || ''),
+                description: r.description ? String(r.description) : null,
+                language: r.language ? String(r.language) : null,
+                stars: Number(r.stargazers_count) || 0,
+                forks: Number(r.forks_count) || 0,
+                updatedAt: String(r.updated_at || ''),
+                htmlUrl: String(r.html_url || ''),
+              }))
+            : [],
+          events: Array.isArray(events)
+            ? events.map((ev: Record<string, unknown>) => ({
+                id: String(ev.id || ''),
+                type: String(ev.type || ''),
+                repo: String((ev.repo as Record<string, unknown> | undefined)?.name ?? ''),
+                createdAt: String(ev.created_at || ''),
+              }))
+            : [],
+        });
+        return;
+      }
+
+      setGhError(apiResp.error || 'Unable to load GitHub profile.');
+      setGhData(null);
     } catch {
       setGhError('Network error while connecting to GitHub API.');
       setGhData(null);
@@ -1071,10 +1136,16 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
             <span>© {new Date().getFullYear()} Sayan Gain · SAYAN NEXUS</span>
           </div>
           <div className="flex flex-wrap items-center gap-5">
-            <a href="/sitemap.xml" className="hover:text-[#0B1324] dark:hover:text-white transition-colors">
+            <a
+              href={resolvePublicAssetUrl('sitemap.xml')}
+              className="hover:text-[#0B1324] dark:hover:text-white transition-colors"
+            >
               Sitemap
             </a>
-            <a href="/robots.txt" className="hover:text-[#0B1324] dark:hover:text-white transition-colors">
+            <a
+              href={resolvePublicAssetUrl('robots.txt')}
+              className="hover:text-[#0B1324] dark:hover:text-white transition-colors"
+            >
               Robots
             </a>
             <button

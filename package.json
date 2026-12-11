@@ -1,15 +1,18 @@
 {
-  "name": "react-example",
+  "name": "sayan-nexus",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
     "start": "tsx server.ts",
     "build": "vite build",
+    "build:pages": "VITE_BASE_PATH=/sayan-nexus/ vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "lint:rules": "eslint firestore.rules",
+    "test": "tsx --test src/utils/nexusLogic.test.ts src/utils/whatsappWebhook.test.ts"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",

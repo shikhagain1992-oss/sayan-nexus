@@ -5,10 +5,15 @@ import { PublicPortfolio } from './components/portfolio/PublicPortfolio';
 import { AuthPortalGate } from './components/auth/AuthPortalGate';
 import { PrivatePortal } from './components/portal/PrivatePortal';
 
+function isPortalHash(hash: string): boolean {
+  const clean = hash.replace(/^#\/?/, '').toLowerCase();
+  return clean === 'portal';
+}
+
 function NexusRouter() {
   const { authReady, user, isAuthorized } = useNexus();
   const [view, setView] = useState<'portfolio' | 'portal'>(() => {
-    if (typeof window !== 'undefined' && window.location.hash === '#portal') {
+    if (typeof window !== 'undefined' && isPortalHash(window.location.hash)) {
       return 'portal';
     }
     return 'portfolio';
@@ -16,7 +21,7 @@ function NexusRouter() {
 
   useEffect(() => {
     const onHash = () => {
-      if (window.location.hash === '#portal') {
+      if (isPortalHash(window.location.hash)) {
         setView('portal');
       }
     };

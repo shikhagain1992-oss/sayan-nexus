@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Sitemap: https://shikhagain1992-oss.github.io/sayan-nexus/sitemap.xml

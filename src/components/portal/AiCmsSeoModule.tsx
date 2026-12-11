@@ -16,6 +16,7 @@ import {
 import DOMPurify from 'dompurify';
 import { doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
+import { fetchNexusApi, resolvePublicAssetUrl } from '../../lib/apiClient';
 import { useNexus } from '../../context/NexusContext';
 import { ProfilePhotoFrame } from '../common/BrandLogo';
 import { generateSafeDocId, slugifyText } from '../../utils/nexusLogic';
@@ -94,19 +95,16 @@ export function AiCmsSeoModule({ mode }: AiCmsSeoModuleProps) {
     setAiBusy(true);
     setAiError('');
     try {
-      const res = await fetch('/api/ai/email', {
+      const resp = await fetchNexusApi<{ subject?: string; body?: string }>('/api/ai/email', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ recipient, purpose, tone, language }),
+        requireAuth: true,
+        body: { recipient, purpose, tone, language },
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setAiError(data?.error || 'AI service returned an error.');
+      if (!resp.ok || !resp.data) {
+        setAiError(resp.error || 'AI service returned an error.');
       } else {
-        setEmailDraft({ subject: data.subject || '', body: data.body || '' });
+        setEmailDraft({ subject: resp.data.subject || '', body: resp.data.body || '' });
       }
-    } catch {
-      setAiError('Unable to reach server AI endpoint.');
     } finally {
       setAiBusy(false);
     }
@@ -116,24 +114,23 @@ export function AiCmsSeoModule({ mode }: AiCmsSeoModuleProps) {
     setRemindersBusy(true);
     setAiError('');
     try {
-      const res = await fetch('/api/ai/reminders', {
+      const resp = await fetchNexusApi<{
+        reminders?: { title: string; detail: string; priority: string; requiresApproval: boolean }[];
+      }>('/api/ai/reminders', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        requireAuth: true,
+        body: {
           tasks: tasks.map((t) => ({ title: t.title, status: t.status, dueDate: t.dueDate, priority: t.priority })),
           invoices: invoices.map((i) => ({ invoiceNumber: i.invoiceNumber, client: i.clientName, status: i.status, dueDate: i.dueDate })),
           clients: clients.map((c) => ({ name: c.name, stage: c.stage, followUpDate: c.followUpDate })),
           projects: projects.map((p) => ({ name: p.name, status: p.status, deadline: p.deadline })),
-        }),
+        },
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setAiError(data?.error || 'Smart reminders failed.');
+      if (!resp.ok || !resp.data) {
+        setAiError(resp.error || 'Smart reminders failed.');
       } else {
-        setReminders(data.reminders || []);
+        setReminders(resp.data.reminders || []);
       }
-    } catch {
-      setAiError('Unable to reach server AI reminders endpoint.');
     } finally {
       setRemindersBusy(false);
     }
@@ -162,19 +159,26 @@ export function AiCmsSeoModule({ mode }: AiCmsSeoModuleProps) {
     if (!file) return;
     // Try Cloudinary signed upload first if configured on server
     try {
-      const signRes = await fetch('/api/cloudinary/sign', {
+      const signResp = await fetchNexusApi<{
+        configured?: boolean;
+        cloudName?: string;
+        apiKey?: string;
+        timestamp?: number;
+        folder?: string;
+        signature?: string;
+      }>('/api/cloudinary/sign', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ folder: 'sayan-nexus/profile' }),
+        requireAuth: true,
+        body: { folder: 'sayan-nexus/profile' },
       });
-      const signData = await signRes.json();
-      if (signData.configured && signData.cloudName && signData.signature) {
+      const signData = signResp.data;
+      if (signResp.ok && signData?.configured && signData.cloudName && signData.signature) {
         const form = new FormData();
         form.append('file', file);
-        form.append('api_key', signData.apiKey);
+        form.append('api_key', signData.apiKey || '');
         form.append('timestamp', String(signData.timestamp));
         form.append('signature', signData.signature);
-        form.append('folder', signData.folder);
+        form.append('folder', signData.folder || 'sayan-nexus/profile');
         const up = await fetch(`https://api.cloudinary.com/v1_1/${signData.cloudName}/image/upload`, {
           method: 'POST',
           body: form,
@@ -252,13 +256,26 @@ export function AiCmsSeoModule({ mode }: AiCmsSeoModuleProps) {
     if (urls.length === 0) return;
     setCheckingLinks(true);
     try {
-      const res = await fetch('/api/seo/check-links', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ urls }),
-      });
-      const data = await res.json();
-      setLinkResults(data.results || []);
+      const resp = await fetchNexusApi<{ results?: { url: string; ok: boolean; status: number; note: string }[] }>(
+        '/api/seo/check-links',
+        {
+          method: 'POST',
+          requireAuth: true,
+          body: { urls },
+        }
+      );
+      if (resp.ok && resp.data?.results) {
+        setLinkResults(resp.data.results);
+      } else {
+        setLinkResults(
+          urls.map((u) => ({
+            url: u,
+            ok: false,
+            status: resp.status,
+            note: resp.error || 'Link checker unavailable',
+          }))
+        );
+      }
     } finally {
       setCheckingLinks(false);
     }
@@ -614,10 +631,20 @@ export function AiCmsSeoModule({ mode }: AiCmsSeoModuleProps) {
                 <span>Live Broken Link Checker</span>
               </h2>
               <div className="flex gap-3 text-xs">
-                <a href="/sitemap.xml" target="_blank" rel="noreferrer" className="text-[#0071E3] hover:underline">
+                <a
+                  href={resolvePublicAssetUrl('sitemap.xml')}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[#0071E3] hover:underline"
+                >
                   sitemap.xml
                 </a>
-                <a href="/robots.txt" target="_blank" rel="noreferrer" className="text-[#0071E3] hover:underline">
+                <a
+                  href={resolvePublicAssetUrl('robots.txt')}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[#0071E3] hover:underline"
+                >
                   robots.txt
                 </a>
               </div>

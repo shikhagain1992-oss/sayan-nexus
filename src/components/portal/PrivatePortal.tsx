@@ -26,6 +26,7 @@ import {
   UserCircle2,
 } from 'lucide-react';
 import { useNexus } from '../../context/NexusContext';
+import { fetchNexusApi } from '../../lib/apiClient';
 import { BrandLogo } from '../common/BrandLogo';
 import { OverviewModule } from './OverviewModule';
 import { DocumentVaultModule } from './DocumentVaultModule';
@@ -138,13 +139,15 @@ export function PrivatePortal({ onBackToPortfolio }: PrivatePortalProps) {
     if (!searchQuery.trim()) return;
     setAiSearching(true);
     try {
-      const res = await fetch('/api/ai/search', {
+      const resp = await fetchNexusApi<{ summary: string; matchedIds: string[] }>('/api/ai/search', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: searchQuery, items: searchableItems }),
+        requireAuth: true,
+        body: { query: searchQuery, items: searchableItems },
       });
-      if (res.ok) {
-        setAiSearchResult(await res.json());
+      if (resp.ok && resp.data) {
+        setAiSearchResult(resp.data);
+      } else if (resp.error) {
+        setAiSearchResult({ summary: resp.error, matchedIds: [] });
       }
     } finally {
       setAiSearching(false);

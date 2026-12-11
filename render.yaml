@@ -1,0 +1,36 @@
+# Optional GitHub-friendly Blueprint for deploying the SAYAN NEXUS Express backend
+# separately from static GitHub Pages (e.g., on Render Free or Starter tier).
+# Firebase stays on the free Spark plan — no Firebase Cloud Functions required.
+services:
+  - type: web
+    name: sayan-nexus-api
+    runtime: node
+    plan: free
+    buildCommand: npm install -g bun && bun install --frozen-lockfile
+    startCommand: NODE_ENV=production BACKEND_ONLY=true bun run start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: BACKEND_ONLY
+        value: "true"
+      - key: ALLOWED_ORIGINS
+        value: https://shikhagain1992-oss.github.io
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: WHATSAPP_VERIFY_TOKEN
+        sync: false
+      - key: WHATSAPP_APP_SECRET
+        sync: false
+      - key: WHATSAPP_ACCESS_TOKEN
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: GITHUB_TOKEN
+        sync: false

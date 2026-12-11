@@ -1,16 +1,148 @@
 import 'dotenv/config';
-import express from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import crypto from 'crypto';
+import dns from 'dns/promises';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI, Type } from '@google/genai';
+import firebaseConfig from './firebase-applet-config.json' with { type: 'json' };
+import {
+  isPrivateOrReservedIp,
+  isSafePublicUrl,
+  parseAllowedOrigins,
+  parseWhatsAppWebhookEvents,
+  verifyMetaWebhookSignature,
+  verifyWhatsAppSubscription,
+} from './src/utils/whatsappWebhook.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const isProd = process.env.NODE_ENV === 'production';
+const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
+const GOOGLE_CERTS_URL =
+  'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
+
+interface RawBodyRequest extends Request {
+  rawBody?: Buffer;
+  firebaseUser?: {
+    uid: string;
+    email: string;
+    emailVerified: boolean;
+  };
+}
+
+// ============================================================================
+// Firebase ID Token Verification (Zero Service-Account Secrets, Spark-Safe)
+// ============================================================================
+
+let cachedCerts: { certs: Record<string, string>; expiresAt: number } | null = null;
+
+async function getFirebasePublicCerts(): Promise<Record<string, string>> {
+  const now = Date.now();
+  if (cachedCerts && cachedCerts.expiresAt > now) {
+    return cachedCerts.certs;
+  }
+
+  const res = await fetch(GOOGLE_CERTS_URL);
+  if (!res.ok) {
+    throw new Error(`Unable to fetch Firebase public certificates (HTTP ${res.status}).`);
+  }
+
+  const cacheControl = res.headers.get('cache-control') || '';
+  const maxAgeMatch = cacheControl.match(/max-age=(\d+)/i);
+  const ttlSeconds = maxAgeMatch ? Math.min(86400, Math.max(60, Number(maxAgeMatch[1]))) : 3600;
+  const certs = (await res.json()) as Record<string, string>;
+  cachedCerts = { certs, expiresAt: now + ttlSeconds * 1000 };
+  return certs;
+}
+
+function base64UrlToBuffer(segment: string): Buffer {
+  const padded = segment.replace(/-/g, '+').replace(/_/g, '/');
+  const padLen = (4 - (padded.length % 4)) % 4;
+  return Buffer.from(padded + '='.repeat(padLen), 'base64');
+}
+
+async function verifyFirebaseIdToken(
+  idToken: string
+): Promise<{ uid: string; email: string; emailVerified: boolean } | null> {
+  const parts = idToken.split('.');
+  if (parts.length !== 3) return null;
+
+  const [headerB64, payloadB64, sigB64] = parts;
+  let header: Record<string, unknown>;
+  let payload: Record<string, unknown>;
+  try {
+    header = JSON.parse(base64UrlToBuffer(headerB64).toString('utf8'));
+    payload = JSON.parse(base64UrlToBuffer(payloadB64).toString('utf8'));
+  } catch {
+    return null;
+  }
+
+  if (header.alg !== 'RS256' || typeof header.kid !== 'string') {
+    return null;
+  }
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  const expectedIss = `https://securetoken.google.com/${FIREBASE_PROJECT_ID}`;
+  if (
+    payload.aud !== FIREBASE_PROJECT_ID ||
+    payload.iss !== expectedIss ||
+    typeof payload.sub !== 'string' ||
+    !payload.sub ||
+    typeof payload.exp !== 'number' ||
+    payload.exp <= nowSec ||
+    typeof payload.iat !== 'number' ||
+    payload.iat > nowSec + 300
+  ) {
+    return null;
+  }
+
+  const certs = await getFirebasePublicCerts();
+  const certPem = certs[header.kid];
+  if (!certPem) return null;
+
+  const verifier = crypto.createVerify('RSA-SHA256');
+  verifier.update(`${headerB64}.${payloadB64}`);
+  verifier.end();
+
+  const signatureValid = verifier.verify(certPem, base64UrlToBuffer(sigB64));
+  if (!signatureValid) return null;
+
+  return {
+    uid: payload.sub,
+    email: typeof payload.email === 'string' ? payload.email : '',
+    emailVerified: payload.email_verified === true,
+  };
+}
+
+async function requirePortalAuth(req: RawBodyRequest, res: Response, next: NextFunction) {
+  const authHeader = req.headers.authorization || '';
+  if (!authHeader.startsWith('Bearer ')) {
+    res.status(401).json({ error: 'Authentication required. Sign in to the SAYAN NEXUS portal.' });
+    return;
+  }
+
+  const token = authHeader.slice('Bearer '.length).trim();
+  if (!token) {
+    res.status(401).json({ error: 'Missing Firebase Bearer token.' });
+    return;
+  }
+
+  try {
+    const verified = await verifyFirebaseIdToken(token);
+    if (!verified || !verified.emailVerified) {
+      res.status(403).json({ error: 'Verified SAYAN NEXUS account required.' });
+      return;
+    }
+    req.firebaseUser = verified;
+    next();
+  } catch {
+    res.status(401).json({ error: 'Invalid or expired authentication token.' });
+  }
+}
 
 function getGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -25,27 +157,13 @@ function getGeminiClient(): GoogleGenAI | null {
   });
 }
 
-function isSafeExternalUrl(rawUrl: string): boolean {
+async function assertResolvesToPublicIp(rawUrl: string): Promise<boolean> {
+  if (!isSafePublicUrl(rawUrl)) return false;
   try {
     const parsed = new URL(rawUrl);
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
-    const host = parsed.hostname.toLowerCase();
-    if (
-      host === 'localhost' ||
-      host === '0.0.0.0' ||
-      host === '::1' ||
-      host === '[::1]' ||
-      host.endsWith('.local') ||
-      host.endsWith('.internal') ||
-      /^127\./.test(host) ||
-      /^10\./.test(host) ||
-      /^192\.168\./.test(host) ||
-      /^169\.254\./.test(host) ||
-      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
-    ) {
-      return false;
-    }
-    return true;
+    const records = await dns.lookup(parsed.hostname, { all: true });
+    if (!records || records.length === 0) return false;
+    return records.every((rec) => !isPrivateOrReservedIp(rec.address));
   } catch {
     return false;
   }
@@ -54,24 +172,128 @@ function isSafeExternalUrl(rawUrl: string): boolean {
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
-  app.use(express.json({ limit: '1mb' }));
+  app.disable('x-powered-by');
+
+  const allowedOrigins = parseAllowedOrigins({
+    allowedOriginsEnv: process.env.ALLOWED_ORIGINS,
+    appUrlEnv: process.env.APP_URL,
+    isProd,
+  });
+
+  // Security headers & explicit allowlist CORS (no wildcard on authenticated APIs)
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+
+    const origin = req.headers.origin;
+    if (origin && allowedOrigins.has(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      res.setHeader('Access-Control-Max-Age', '600');
+    }
+
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
+
+  // Preserve exact raw body buffer for Meta WhatsApp X-Hub-Signature-256 verification
+  app.use(
+    express.json({
+      limit: '1mb',
+      verify: (req, _res, buf) => {
+        (req as RawBodyRequest).rawBody = Buffer.from(buf);
+      },
+    })
+  );
+
+  // -------------------------------------------------------------------------
+  // Health Check (For Separate Backend Hosting Monitors)
+  // -------------------------------------------------------------------------
+  app.get('/api/health', (_req, res) => {
+    res.json({
+      ok: true,
+      service: 'sayan-nexus-backend',
+      environment: isProd ? 'production' : 'development',
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // WhatsApp Business Cloud API Webhook (Spark-Compatible Express Endpoint)
+  // -------------------------------------------------------------------------
+  app.get('/api/webhooks/whatsapp', (req, res) => {
+    const result = verifyWhatsAppSubscription({
+      mode: typeof req.query['hub.mode'] === 'string' ? req.query['hub.mode'] : undefined,
+      token: typeof req.query['hub.verify_token'] === 'string' ? req.query['hub.verify_token'] : undefined,
+      challenge: typeof req.query['hub.challenge'] === 'string' ? req.query['hub.challenge'] : undefined,
+      expectedToken: process.env.WHATSAPP_VERIFY_TOKEN,
+    });
+
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+
+    res.status(200).type('text/plain').send(result.challenge);
+  });
+
+  app.post('/api/webhooks/whatsapp', (req: RawBodyRequest, res) => {
+    const signatureCheck = verifyMetaWebhookSignature({
+      rawBody: req.rawBody,
+      signatureHeader:
+        typeof req.headers['x-hub-signature-256'] === 'string'
+          ? req.headers['x-hub-signature-256']
+          : undefined,
+      appSecret: process.env.WHATSAPP_APP_SECRET,
+    });
+
+    if (!signatureCheck.ok) {
+      res.status(signatureCheck.status).json({ error: signatureCheck.error });
+      return;
+    }
+
+    const summary = parseWhatsAppWebhookEvents(req.body);
+    if (!summary.validObject) {
+      res.status(400).json({ error: 'Unsupported webhook payload object.' });
+      return;
+    }
+
+    if (summary.messagesReceived > 0 || summary.statusesReceived > 0) {
+      console.info(
+        `[WhatsApp Webhook] Processed ${summary.messagesReceived} message(s), ${summary.statusesReceived} status update(s).`
+      );
+    }
+
+    res.status(200).json({
+      received: true,
+      messagesReceived: summary.messagesReceived,
+      statusesReceived: summary.statusesReceived,
+    });
+  });
 
   // -------------------------------------------------------------------------
   // Dynamic SEO Endpoints: sitemap.xml & robots.txt
   // -------------------------------------------------------------------------
   app.get('/robots.txt', (req, res) => {
-    const baseUrl = (process.env.APP_URL && process.env.APP_URL !== 'MY_APP_URL')
-      ? process.env.APP_URL.replace(/\/$/, '')
-      : `${req.protocol}://${req.get('host')}`;
-    res.type('text/plain').send(
-      `User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: ${baseUrl}/sitemap.xml\n`
-    );
+    const baseUrl =
+      process.env.APP_URL && process.env.APP_URL !== 'MY_APP_URL'
+        ? process.env.APP_URL.replace(/\/$/, '')
+        : `${req.protocol}://${req.get('host')}`;
+    res
+      .type('text/plain')
+      .send(`User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: ${baseUrl}/sitemap.xml\n`);
   });
 
   app.get('/sitemap.xml', (req, res) => {
-    const baseUrl = (process.env.APP_URL && process.env.APP_URL !== 'MY_APP_URL')
-      ? process.env.APP_URL.replace(/\/$/, '')
-      : `${req.protocol}://${req.get('host')}`;
+    const baseUrl =
+      process.env.APP_URL && process.env.APP_URL !== 'MY_APP_URL'
+        ? process.env.APP_URL.replace(/\/$/, '')
+        : `${req.protocol}://${req.get('host')}`;
     const today = new Date().toISOString().split('T')[0];
     const routes = ['', '#about', '#skills', '#projects', '#experience', '#education', '#blog', '#contact'];
     const urls = routes
@@ -88,23 +310,24 @@ async function startServer() {
   });
 
   // -------------------------------------------------------------------------
-  // Real Third-Party Integration Connection Status (Zero Fabricated Statuses)
+  // Real Third-Party Integration Connection Status (Authenticated Portal Route)
   // -------------------------------------------------------------------------
-  app.get('/api/integrations/status', (_req, res) => {
+  app.get('/api/integrations/status', requirePortalAuth, (_req, res) => {
     const hasGemini = Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY');
     const hasCloudinary = Boolean(
       process.env.CLOUDINARY_CLOUD_NAME &&
-      process.env.CLOUDINARY_API_KEY &&
-      process.env.CLOUDINARY_API_SECRET
+        process.env.CLOUDINARY_API_KEY &&
+        process.env.CLOUDINARY_API_SECRET
     );
     const hasGithubToken = Boolean(process.env.GITHUB_TOKEN);
-    const hasWhatsApp = Boolean(process.env.WHATSAPP_ACCESS_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID);
+    const hasWhatsAppApi = Boolean(process.env.WHATSAPP_ACCESS_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID);
+    const hasWhatsAppWebhook = Boolean(process.env.WHATSAPP_VERIFY_TOKEN && process.env.WHATSAPP_APP_SECRET);
     const hasGA = Boolean(process.env.GA_MEASUREMENT_ID);
     const hasGSC = Boolean(process.env.GSC_SITE_URL);
 
     res.json({
       gemini: { connected: hasGemini, mode: hasGemini ? 'Server API Key Active' : 'Missing GEMINI_API_KEY' },
-      firebase: { connected: true, mode: 'Cloud Firestore & Auth Provisioned' },
+      firebase: { connected: true, mode: 'Cloud Firestore & Auth Provisioned (Spark Plan)' },
       cloudinary: {
         connected: hasCloudinary,
         cloudName: hasCloudinary ? process.env.CLOUDINARY_CLOUD_NAME : null,
@@ -120,8 +343,13 @@ async function startServer() {
         mode: 'Requires Google Workspace OAuth Client configuration',
       },
       whatsapp: {
-        connected: hasWhatsApp,
-        mode: hasWhatsApp ? 'Cloud API Configured' : 'Requires WHATSAPP_ACCESS_TOKEN & PHONE_NUMBER_ID',
+        connected: hasWhatsAppApi && hasWhatsAppWebhook,
+        mode:
+          hasWhatsAppApi && hasWhatsAppWebhook
+            ? 'Cloud API & Signed Webhook Ready'
+            : hasWhatsAppWebhook
+              ? 'Webhook Ready — Add WHATSAPP_ACCESS_TOKEN & PHONE_NUMBER_ID for outbound'
+              : 'Requires WHATSAPP_VERIFY_TOKEN, WHATSAPP_APP_SECRET & Cloud API credentials',
       },
       googleAnalytics: {
         connected: hasGA,
@@ -161,9 +389,10 @@ async function startServer() {
 
       if (!profileRes.ok) {
         res.status(profileRes.status).json({
-          error: profileRes.status === 404
-            ? `GitHub user "${username}" was not found.`
-            : `GitHub API returned status ${profileRes.status}.`,
+          error:
+            profileRes.status === 404
+              ? `GitHub user "${username}" was not found.`
+              : `GitHub API returned status ${profileRes.status}.`,
         });
         return;
       }
@@ -212,9 +441,9 @@ async function startServer() {
   });
 
   // -------------------------------------------------------------------------
-  // Cloudinary Server-Side Upload Signing (Keeps API Secret Strictly Server-Side)
+  // Cloudinary Server-Side Upload Signing (Authenticated + Server-Side Secret)
   // -------------------------------------------------------------------------
-  app.post('/api/cloudinary/sign', (req, res) => {
+  app.post('/api/cloudinary/sign', requirePortalAuth, (req, res) => {
     const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
     const apiKey = process.env.CLOUDINARY_API_KEY;
     const apiSecret = process.env.CLOUDINARY_API_SECRET;
@@ -222,7 +451,8 @@ async function startServer() {
     if (!cloudName || !apiKey || !apiSecret) {
       res.status(200).json({
         configured: false,
-        message: 'Configure CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET on the server to enable direct signed cloud uploads.',
+        message:
+          'Configure CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET on the server to enable direct signed cloud uploads.',
       });
       return;
     }
@@ -244,9 +474,9 @@ async function startServer() {
   });
 
   // -------------------------------------------------------------------------
-  // Gemini AI Assistance Routes (Server-Side Only — Uses gemini-4-hydrogen)
+  // Gemini AI Assistance Routes (Authenticated + Server-Side Only)
   // -------------------------------------------------------------------------
-  app.post('/api/ai/email', async (req, res) => {
+  app.post('/api/ai/email', requirePortalAuth, async (req, res) => {
     const ai = getGeminiClient();
     if (!ai) {
       res.status(503).json({ error: 'Gemini API key is not configured on the server.' });
@@ -290,7 +520,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/ai/reminders', async (req, res) => {
+  app.post('/api/ai/reminders', requirePortalAuth, async (req, res) => {
     const ai = getGeminiClient();
     if (!ai) {
       res.status(503).json({ error: 'Gemini API key is not configured on the server.' });
@@ -336,7 +566,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/ai/search', async (req, res) => {
+  app.post('/api/ai/search', requirePortalAuth, async (req, res) => {
     const ai = getGeminiClient();
     if (!ai) {
       res.status(503).json({ error: 'Gemini API key is not configured on the server.' });
@@ -385,9 +615,9 @@ async function startServer() {
   });
 
   // -------------------------------------------------------------------------
-  // Safe Broken Link Checker for SEO Suite (Strict SSRF Protection)
+  // Safe Broken Link Checker for SEO Suite (Authenticated + Strict SSRF Guard)
   // -------------------------------------------------------------------------
-  app.post('/api/seo/check-links', async (req, res) => {
+  app.post('/api/seo/check-links', requirePortalAuth, async (req, res) => {
     const urls: string[] = Array.isArray(req.body?.urls)
       ? req.body.urls.filter((u: unknown) => typeof u === 'string').slice(0, 10)
       : [];
@@ -399,15 +629,32 @@ async function startServer() {
 
     const results = await Promise.all(
       urls.map(async (url) => {
-        if (!isSafeExternalUrl(url)) {
-          return { url, ok: false, status: 0, note: 'Blocked: Only public http/https URLs are permitted.' };
+        const isPublic = await assertResolvesToPublicIp(url);
+        if (!isPublic) {
+          return {
+            url,
+            ok: false,
+            status: 0,
+            note: 'Blocked: Only public http/https URLs resolving to public IPs are permitted.',
+          };
         }
         try {
           const controller = new AbortController();
           const timer = setTimeout(() => controller.abort(), 4500);
-          const resp = await fetch(url, { method: 'HEAD', signal: controller.signal, redirect: 'follow' });
+          // Do not automatically follow redirects so a public URL cannot redirect to internal metadata IPs
+          const resp = await fetch(url, {
+            method: 'HEAD',
+            signal: controller.signal,
+            redirect: 'manual',
+          });
           clearTimeout(timer);
-          return { url, ok: resp.ok, status: resp.status, note: resp.ok ? 'Reachable' : `HTTP ${resp.status}` };
+          const isRedirect = resp.status >= 300 && resp.status < 400;
+          return {
+            url,
+            ok: resp.ok || isRedirect,
+            status: resp.status,
+            note: resp.ok ? 'Reachable' : isRedirect ? `Redirect (HTTP ${resp.status})` : `HTTP ${resp.status}`,
+          };
         } catch {
           return { url, ok: false, status: 0, note: 'Unreachable or timed out' };
         }
@@ -418,9 +665,10 @@ async function startServer() {
   });
 
   // -------------------------------------------------------------------------
-  // Frontend Serving (Vite Dev Middleware or Static Production Build)
+  // Frontend Serving (Vite Dev Middleware, Production Static Bundle, or API-Only)
   // -------------------------------------------------------------------------
   if (!isProd) {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
@@ -428,10 +676,22 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
-    });
+    const distIndex = path.join(distDir, 'index.html');
+    if (fs.existsSync(distIndex) && process.env.BACKEND_ONLY !== 'true') {
+      app.use(express.static(distDir));
+      app.get('*', (_req, res) => {
+        res.sendFile(distIndex);
+      });
+    } else {
+      app.get('/', (_req, res) => {
+        res.json({
+          service: 'SAYAN NEXUS Backend API',
+          status: 'online',
+          health: '/api/health',
+          whatsappWebhook: '/api/webhooks/whatsapp',
+        });
+      });
+    }
   }
 
   app.listen(PORT, '0.0.0.0', () => {

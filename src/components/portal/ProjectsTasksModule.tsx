@@ -14,7 +14,7 @@ import {
 import { deleteDoc, doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useNexus } from '../../context/NexusContext';
-import { formatCurrency, formatDuration, generateSafeDocId } from '../../utils/nexusLogic';
+import { formatCurrency, formatDuration, generateSafeDocId, sanitizeExternalUrl } from '../../utils/nexusLogic';
 import type { ProjectRecord, ProjectStatus, TaskPriority, TaskRecord, TaskStatus } from '../../types/nexus';
 
 interface ProjectsTasksModuleProps {
@@ -415,9 +415,9 @@ export function ProjectsTasksModule({ initialTab }: ProjectsTasksModuleProps) {
                               </option>
                             ))}
                           </select>
-                          {p.githubUrl && (
+                          {sanitizeExternalUrl(p.githubUrl) && (
                             <a
-                              href={p.githubUrl}
+                              href={sanitizeExternalUrl(p.githubUrl)!}
                               target="_blank"
                               rel="noopener noreferrer"
                               aria-label={`GitHub repo for ${p.name}`}

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { deleteDoc, doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
+import { fetchNexusApi } from '../../lib/apiClient';
 import { useNexus } from '../../context/NexusContext';
 import { generateSafeDocId } from '../../utils/nexusLogic';
 import type { CurrencyCode, LanguageCode, RegistrationRequest, UserRole } from '../../types/nexus';
@@ -83,8 +84,20 @@ export function AdminSecurityIntegrationsModule({ mode }: AdminSecurityIntegrati
   const fetchIntegrations = async () => {
     setLoadingInt(true);
     try {
-      const res = await fetch('/api/integrations/status');
-      if (res.ok) setIntegrations(await res.json());
+      const resp = await fetchNexusApi<IntegrationsStatusResponse>('/api/integrations/status', {
+        requireAuth: true,
+      });
+      if (resp.ok && resp.data) {
+        setIntegrations(resp.data);
+      } else if (resp.backendUnavailable) {
+        setIntegrations({
+          firebase: { connected: true, mode: 'Cloud Firestore & Auth Active (Spark Plan)' },
+          backendApi: {
+            connected: false,
+            mode: 'Static GitHub Pages build — set VITE_API_BASE_URL to connect Express backend',
+          },
+        });
+      }
     } finally {
       setLoadingInt(false);
     }

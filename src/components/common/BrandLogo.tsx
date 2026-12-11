@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Camera } from 'lucide-react';
+import { resolvePublicAssetUrl } from '../../lib/apiClient';
+import { sanitizeExternalUrl } from '../../utils/nexusLogic';
 
 export function BrandLogo({ compact = false }: { compact?: boolean }) {
   return (
@@ -47,7 +49,7 @@ interface ProfilePhotoFrameProps {
 }
 
 /**
- * Displays Sayan Gain's real uploaded photograph (either CMS Firestore URL or ./assets/images/profile-photo.jpg).
+ * Displays Sayan Gain's real uploaded photograph (either CMS Firestore URL or assets/images/profile-photo.jpg).
  * Strictly never invents a fake person's face; renders a crisp monogram frame when no real photo is supplied yet.
  */
 export function ProfilePhotoFrame({
@@ -56,8 +58,8 @@ export function ProfilePhotoFrame({
   onEditClick,
   showUploadHint = true,
 }: ProfilePhotoFrameProps) {
-  const defaultLocalPath = './assets/images/profile-photo.jpg';
-  const candidateSrc = photoUrl?.trim() || defaultLocalPath;
+  const defaultLocalPath = resolvePublicAssetUrl('assets/images/profile-photo.jpg');
+  const candidateSrc = sanitizeExternalUrl(photoUrl) || defaultLocalPath;
   const [imgError, setImgError] = useState(false);
 
   useEffect(() => {

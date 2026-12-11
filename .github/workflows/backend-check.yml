@@ -1,0 +1,41 @@
+name: Validate SAYAN NEXUS Backend & Security
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "server.ts"
+      - "src/utils/**"
+      - "firestore.rules"
+      - "package.json"
+      - "bun.lock"
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend-validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
+
+      - name: Install dependencies (frozen lockfile)
+        run: bun install --frozen-lockfile
+
+      - name: TypeScript type check
+        run: bun run lint
+
+      - name: Run backend & WhatsApp webhook unit tests
+        run: bun run test
+
+      - name: Lint Firestore security rules
+        run: bun run lint:rules

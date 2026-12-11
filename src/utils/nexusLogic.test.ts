@@ -12,6 +12,7 @@ import {
   isSuperAdminAccount,
   resolveGroupCoverThumbnail,
   resolveUniqueFileName,
+  sanitizeExternalUrl,
   slugifyText,
   sortGroupsAlphabetically,
 } from './nexusLogic';
@@ -166,4 +167,17 @@ test('vault photo thumbnail resolution prioritizes image thumbnails and handles 
     { d2: 'data:image/webp;base64,abc123' }
   );
   assert.equal(cover, 'data:image/webp;base64,abc123');
+});
+
+test('sanitizeExternalUrl allows safe web and hash URLs and blocks javascript/data injection', () => {
+  assert.equal(
+    sanitizeExternalUrl('https://github.com/shikhagain1992-oss/sayan-nexus'),
+    'https://github.com/shikhagain1992-oss/sayan-nexus'
+  );
+  assert.equal(sanitizeExternalUrl('#projects'), '#projects');
+  assert.equal(sanitizeExternalUrl('./assets/images/profile-photo.jpg'), './assets/images/profile-photo.jpg');
+  assert.equal(sanitizeExternalUrl('javascript:alert(1)'), null);
+  assert.equal(sanitizeExternalUrl('JAVASCRIPT:void(0)'), null);
+  assert.equal(sanitizeExternalUrl('data:text/html,<script>alert(1)</script>'), null);
+  assert.equal(sanitizeExternalUrl('//evil.example.com/phish'), null);
 });

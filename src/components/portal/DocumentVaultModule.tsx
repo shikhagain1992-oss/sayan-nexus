@@ -29,6 +29,7 @@ import {
 import JSZip from 'jszip';
 import { doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { db, googleProvider, reauthenticateWithPopup, auth } from '../../lib/firebase';
+import { fetchNexusApi } from '../../lib/apiClient';
 import { useNexus } from '../../context/NexusContext';
 import {
   deriveGroupNameFromFiles,
@@ -229,12 +230,12 @@ export function DocumentVaultModule() {
       signature?: string;
     } = {};
     try {
-      const signRes = await fetch('/api/cloudinary/sign', {
+      const signResp = await fetchNexusApi<typeof cloudinaryConfig>('/api/cloudinary/sign', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ folder: `sayan-nexus/vault/${targetGroup.id}` }),
+        requireAuth: true,
+        body: { folder: `sayan-nexus/vault/${targetGroup.id}` },
       });
-      cloudinaryConfig = await signRes.json();
+      cloudinaryConfig = signResp.ok && signResp.data ? signResp.data : { configured: false };
     } catch {
       cloudinaryConfig = { configured: false };
     }

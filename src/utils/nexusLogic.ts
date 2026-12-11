@@ -327,3 +327,28 @@ export function formatDuration(seconds: number): string {
   const secs = s % 60;
   return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
+
+/**
+ * Validates user- or database-supplied URLs before rendering them in href/src attributes.
+ * Allows http:, https:, safe same-page #hash anchors, and safe relative asset paths.
+ * Blocks javascript:, vbscript:, and untrusted data: schemes.
+ */
+export function sanitizeExternalUrl(rawUrl: string | undefined | null): string | null {
+  const value = (rawUrl || '').trim();
+  if (!value) return null;
+  if (value.startsWith('#')) {
+    return /^#[a-zA-Z0-9_-]{0,100}$/.test(value) ? value : null;
+  }
+  if (value.startsWith('./') || (value.startsWith('/') && !value.startsWith('//'))) {
+    return value;
+  }
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
