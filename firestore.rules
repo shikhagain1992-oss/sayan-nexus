@@ -1,0 +1,841 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Default Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Primitive Helpers (Phase 3)
+    // =========================================================================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSuperAdmin() {
+      return isVerified() && request.auth.token.email == 'shikhagain1992@gmail.com';
+    }
+
+    function hasAuthDoc() {
+      return isVerified() && exists(/databases/$(database)/documents/userAuthorizations/$(request.auth.uid));
+    }
+
+    function getAuthDoc() {
+      return get(/databases/$(database)/documents/userAuthorizations/$(request.auth.uid)).data;
+    }
+
+    function isAuthorizedUser() {
+      return isSuperAdmin() || (hasAuthDoc() && getAuthDoc().status == 'authorized');
+    }
+
+    function isAdmin() {
+      return isSuperAdmin() || (hasAuthDoc() && getAuthDoc().status == 'authorized' && getAuthDoc().role in ['super_admin', 'admin']);
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isBoundedStringList(data, field, maxItems) {
+      return !(field in data) || (
+        data[field] is list &&
+        data[field].size() <= maxItems &&
+        (data[field].size() == 0 || data[field][0] is string)
+      );
+    }
+
+    // =========================================================================
+    // Validation Blueprints (Pillar 2: Anti-Update-Gap)
+    // =========================================================================
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'lastLoginAt', 'createdAt', 'updatedAt'])
+        && data.uid == uid
+        && isBoundedString(data.email, 3, 200)
+        && isBoundedString(data.displayName, 1, 120)
+        && isOptionalString(data, 'photoURL', 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserAuthorization(data, targetUid) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'status', 'permissions', 'grantedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'status', 'permissions', 'grantedBy', 'createdAt', 'updatedAt'])
+        && data.uid == targetUid
+        && isBoundedString(data.email, 3, 200)
+        && isOptionalString(data, 'displayName', 120)
+        && data.role in ['super_admin', 'admin', 'manager', 'member', 'viewer']
+        && data.status in ['authorized', 'revoked']
+        && data.permissions is list && data.permissions.size() <= 30
+        && (data.permissions.size() == 0 || data.permissions[0] is string)
+        && isBoundedString(data.grantedBy, 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWhitelistEntry(data) {
+      return data.keys().hasAll(['email', 'role', 'addedBy', 'createdAt'])
+        && data.keys().hasOnly(['email', 'role', 'addedBy', 'createdAt'])
+        && isBoundedString(data.email, 3, 200)
+        && data.role in ['admin', 'manager', 'member', 'viewer']
+        && isBoundedString(data.addedBy, 1, 128)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidRegistrationRequest(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'reason', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'reason', 'status', 'createdAt', 'updatedAt'])
+        && data.uid == uid
+        && isBoundedString(data.email, 3, 200)
+        && isBoundedString(data.displayName, 1, 120)
+        && isBoundedString(data.reason, 1, 500)
+        && data.status in ['pending', 'approved', 'rejected']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'status', 'progress', 'budget', 'spent', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'clientName', 'description', 'status', 'progress', 'budget', 'spent', 'deadline', 'githubUrl', 'liveUrl', 'tags', 'team', 'notes', 'createdAt', 'updatedAt'])
+        && isBoundedString(data.ownerId, 1, 128)
+        && isBoundedString(data.name, 1, 160)
+        && isOptionalString(data, 'clientName', 140)
+        && isOptionalString(data, 'description', 2000)
+        && data.status in ['planning', 'running', 'pending', 'maintenance', 'completed']
+        && data.progress is number && data.progress >= 0 && data.progress <= 100
+        && data.budget is number && data.budget >= 0
+        && data.spent is number && data.spent >= 0
+        && isOptionalString(data, 'deadline', 40)
+        && isOptionalString(data, 'githubUrl', 400)
+        && isOptionalString(data, 'liveUrl', 400)
+        && isBoundedStringList(data, 'tags', 15)
+        && isBoundedStringList(data, 'team', 20)
+        && isOptionalString(data, 'notes', 2000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTask(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'priority', 'status', 'trackedSeconds', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'description', 'projectId', 'priority', 'status', 'dueDate', 'recurring', 'assignee', 'trackedSeconds', 'labels', 'subtasks', 'createdAt', 'updatedAt'])
+        && isBoundedString(data.ownerId, 1, 128)
+        && isBoundedString(data.title, 1, 200)
+        && isOptionalString(data, 'description', 1500)
+        && isOptionalString(data, 'projectId', 128)
+        && data.priority in ['low', 'medium', 'high', 'urgent']
+        && data.status in ['todo', 'in_progress', 'review', 'completed']
+        && isOptionalString(data, 'dueDate', 40)
+        && (!('recurring' in data) || data.recurring in ['none', 'daily', 'weekly', 'monthly'])
+        && isOptionalString(data, 'assignee', 120)
+        && data.trackedSeconds is number && data.trackedSeconds >= 0
+        && isBoundedStringList(data, 'labels', 10)
+        && (!('subtasks' in data) || (data.subtasks is list && data.subtasks.size() <= 25))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClient(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'email', 'stage', 'rating', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'company', 'email', 'phone', 'stage', 'leadSource', 'rating', 'totalValue', 'followUpDate', 'notes', 'createdAt', 'updatedAt'])
+        && isBoundedString(data.ownerId, 1, 128)
+        && isBoundedString(data.name, 1, 140)
+        && isOptionalString(data, 'company', 140)
+        && isBoundedString(data.email, 3, 200)
+        && isOptionalString(data, 'phone', 40)
+        && data.stage in ['lead', 'contacted', 'proposal', 'active', 'retained']
+        && isOptionalString(data, 'leadSource', 80)
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
+        && (!('totalValue' in data) || (data.totalValue is number && data.totalValue >= 0))
+        && isOptionalString(data, 'followUpDate', 40)
+        && isOptionalString(data, 'notes', 2000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProposal(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'clientName', 'status', 'currency', 'totalAmount', 'revision', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'clientName', 'clientEmail', 'template', 'status', 'currency', 'totalAmount', 'expiryDate', 'summary', 'revision', 'signedAuditHash', 'createdAt', 'updatedAt'])
+        && isBoundedString(data.ownerId, 1, 128)
+        && isBoundedString(data.title, 1, 200)
+        && isBoundedString(data.clientName, 1, 140)
+        && isOptionalString(data, 'clientEmail', 200)
+        && isOptionalString(data, 'template', 80)
+        && data.status in ['draft', 'sent', 'accepted', 'rejected', 'expired']
+        && isBoundedString(data.currency, 3, 10)
+        && data.totalAmount is number && data.totalAmount >= 0
+        && isOptionalString(data, 'expiryDate', 40)
+        && isOptionalString(data, 'summary', 3000)
+        && data.revision is number && data.revision >= 1
+        && isOptionalString(data, 'signedAuditHash', 200)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll(['ownerId', 'type', 'title', 'amount', 'currency', 'category', 'debitAccount', 'creditAccount', 'paymentMethod', 'status', 'date', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'type', 'title', 'amount', 'taxAmount', 'currency', 'category', 'accountName', 'debitAccount', 'creditAccount', 'paymentMethod', 'referenceId', 'status', 'date', 'recurring', 'createdAt', 'updatedAt'])
+        && isBoundedString(data.ownerId, 1, 128)
+        && data.type in ['income', 'expense', 'transfer']
+        && isBoundedString(data.title, 1, 180)
+        && data.amount is number && data.amount >= 0
+        && (!('taxAmount' in data) || (data.taxAmount is number && data.taxAmount >= 0))
+        && isBoundedString(data.currency, 3, 10)
+        && isBoundedString(data.category, 1, 80)
+        && isOptionalString(data, 'accountName', 100)
+        && isBoundedString(data.debitAccount, 1, 100)
+        && isBoundedString(data.creditAccount, 1, 100)
+        && data.paymentMethod in ['upi', 'bank_transfer', 'card', 'cash', 'gateway']
+        && isOptionalString(data, 'referenceId', 120)
+        && data.status in ['paid', 'pending', 'reconciled']
+        && isBoundedString(data.date, 4, 40)
+        && (!('recurring' in data) || data.recurring in ['none', 'monthly', 'quarterly', 'yearly'])
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBankAccount(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'bankName', 'accountType', 'currency', 'balance', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'bankName', 'accountType', 'currency', 'balance', 'upiId', 'createdAt', 'updatedAt'])
+        && isBoundedString(data.ownerId, 1, 128)
+        && isBoundedString(data.name, 1, 120)
+        && isBoundedString(data.bankName, 1, 120)
+        && data.accountType in ['checking', 'savings', 'upi', 'business', 'wallet']
+        && isBoundedString(data.currency, 3, 10)
+        && data.balance is number
+        && isOptionalString(data, 'upiId', 120)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInvoice(data) {
+      return data.keys().hasAll(['ownerId', 'invoiceNumber', 'clientName', 'subtotal', 'gstRate', 'total', 'currency', 'status', 'dueDate', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'invoiceNumber', 'clientName', 'subtotal', 'gstRate', 'total', 'currency', 'status', 'dueDate', 'createdAt', 'updatedAt'])
+        && isBoundedString(data.ownerId, 1, 128)
+        && isBoundedString(data.invoiceNumber, 1, 60)
+        && isBoundedString(data.clientName, 1, 140)
+        && data.subtotal is number && data.subtotal >= 0
+        && data.gstRate is number && data.gstRate >= 0 && data.gstRate <= 100
+        && data.total is number && data.total >= 0
+        && isBoundedString(data.currency, 3, 10)
+        && data.status in ['draft', 'sent', 'paid', 'overdue']
+        && isBoundedString(data.dueDate, 4, 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVaultFolder(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'category', 'isSensitive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'parentId', 'category', 'isSensitive', 'createdAt', 'updatedAt'])
+        && isBoundedString(data.ownerId, 1, 128)
+        && isBoundedString(data.name, 1, 120)
+        && isOptionalString(data, 'parentId', 128)
+        && isBoundedString(data.category, 1, 60)
+        && data.isSensitive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDocumentGroup(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'category', 'isSensitive', 'isDeleted', 'fileCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'folderId', 'category', 'tags', 'isSensitive', 'isDeleted', 'fileCount', 'thumbnailUrl', 'shareToken', 'shareRevoked', 'createdAt', 'updatedAt'])
+        && isBoundedString(data.ownerId, 1, 128)
+        && isBoundedString(data.name, 1, 160)
+        && isOptionalString(data, 'folderId', 128)
+        && isBoundedString(data.category, 1, 60)
+        && isBoundedStringList(data, 'tags', 15)
+        && data.isSensitive is bool
+        && data.isDeleted is bool
+        && data.fileCount is number && data.fileCount >= 0
+        && isOptionalString(data, 'thumbnailUrl', 600)
+        && isOptionalString(data, 'shareToken', 128)
+        && (!('shareRevoked' in data) || data.shareRevoked is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVaultDocument(data) {
+      return data.keys().hasAll(['ownerId', 'groupId', 'originalFileName', 'displayName', 'mimeType', 'fileKind', 'sizeBytes', 'storageProvider', 'isSensitive', 'isDeleted', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'groupId', 'folderId', 'originalFileName', 'displayName', 'mimeType', 'fileKind', 'sizeBytes', 'storageProvider', 'fileUrl', 'isSensitive', 'isDeleted', 'tags', 'createdAt', 'updatedAt'])
+        && isBoundedString(data.ownerId, 1, 128)
+        && isBoundedString(data.groupId, 1, 128)
+        && isOptionalString(data, 'folderId', 128)
+        && isBoundedString(data.originalFileName, 1, 240)
+        && isBoundedString(data.displayName, 1, 240)
+        && isBoundedString(data.mimeType, 1, 120)
+        && data.fileKind in ['pdf', 'image', 'office', 'video', 'audio', 'archive', 'other']
+        && data.sizeBytes is number && data.sizeBytes >= 0
+        && data.storageProvider in ['cloudinary', 'reference', 'local_preview']
+        && isOptionalString(data, 'fileUrl', 1000)
+        && data.isSensitive is bool
+        && data.isDeleted is bool
+        && isBoundedStringList(data, 'tags', 15)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCalendarEvent(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'category', 'date', 'timezone', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'category', 'date', 'startTime', 'endTime', 'timezone', 'notes', 'createdAt', 'updatedAt'])
+        && isBoundedString(data.ownerId, 1, 128)
+        && isBoundedString(data.title, 1, 180)
+        && data.category in ['meeting', 'deadline', 'task', 'reminder', 'maintenance']
+        && isBoundedString(data.date, 4, 40)
+        && isOptionalString(data, 'startTime', 20)
+        && isOptionalString(data, 'endTime', 20)
+        && isBoundedString(data.timezone, 1, 60)
+        && isOptionalString(data, 'notes', 1000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll(['ownerId', 'channelId', 'senderName', 'body', 'isAnnouncement', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'channelId', 'senderName', 'body', 'mentions', 'isAnnouncement', 'createdAt'])
+        && isBoundedString(data.ownerId, 1, 128)
+        && isBoundedString(data.channelId, 1, 80)
+        && isBoundedString(data.senderName, 1, 120)
+        && isBoundedString(data.body, 1, 2000)
+        && isBoundedStringList(data, 'mentions', 10)
+        && data.isAnnouncement is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll(['ownerId', 'actorEmail', 'module', 'action', 'severity', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'actorEmail', 'module', 'action', 'severity', 'createdAt'])
+        && isBoundedString(data.ownerId, 1, 128)
+        && isBoundedString(data.actorEmail, 3, 200)
+        && isBoundedString(data.module, 1, 60)
+        && isBoundedString(data.action, 1, 240)
+        && data.severity in ['info', 'warning', 'security']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBackupRecord(data) {
+      return data.keys().hasAll(['ownerId', 'label', 'encrypted', 'recordCount', 'checksumSha256', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'label', 'encrypted', 'recordCount', 'checksumSha256', 'createdAt'])
+        && isBoundedString(data.ownerId, 1, 128)
+        && isBoundedString(data.label, 1, 160)
+        && data.encrypted is bool
+        && data.recordCount is number && data.recordCount >= 0
+        && isBoundedString(data.checksumSha256, 8, 128)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAutomationRule(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'trigger', 'action', 'requiresApproval', 'enabled', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'trigger', 'action', 'requiresApproval', 'enabled', 'createdAt', 'updatedAt'])
+        && isBoundedString(data.ownerId, 1, 128)
+        && isBoundedString(data.name, 1, 160)
+        && isBoundedString(data.trigger, 1, 120)
+        && isBoundedString(data.action, 1, 240)
+        && data.requiresApproval is bool
+        && data.enabled is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWebsiteContent(data) {
+      return data.keys().hasAll(['section', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['section', 'heroTitle', 'heroSubtitle', 'aboutBioEn', 'aboutBioBn', 'profilePhotoUrl', 'githubUsername', 'metaTitle', 'metaDescription', 'keywords', 'updatedBy', 'updatedAt'])
+        && isBoundedString(data.section, 1, 60)
+        && isOptionalString(data, 'heroTitle', 180)
+        && isOptionalString(data, 'heroSubtitle', 400)
+        && isOptionalString(data, 'aboutBioEn', 3000)
+        && isOptionalString(data, 'aboutBioBn', 3000)
+        && isOptionalString(data, 'profilePhotoUrl', 1500)
+        && isOptionalString(data, 'githubUsername', 80)
+        && isOptionalString(data, 'metaTitle', 120)
+        && isOptionalString(data, 'metaDescription', 240)
+        && isOptionalString(data, 'keywords', 500)
+        && isBoundedString(data.updatedBy, 1, 128)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBlogPost(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'slug', 'content', 'language', 'status', 'version', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'slug', 'excerpt', 'content', 'language', 'status', 'publishDate', 'version', 'createdAt', 'updatedAt'])
+        && isBoundedString(data.ownerId, 1, 128)
+        && isBoundedString(data.title, 1, 200)
+        && isBoundedString(data.slug, 1, 160) && data.slug.matches('^[a-z0-9\\-]+$')
+        && isOptionalString(data, 'excerpt', 400)
+        && isBoundedString(data.content, 1, 15000)
+        && data.language in ['en', 'bn']
+        && data.status in ['draft', 'scheduled', 'published']
+        && isOptionalString(data, 'publishDate', 40)
+        && data.version is number && data.version >= 1
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContactMessage(data) {
+      return data.keys().hasAll(['name', 'email', 'subject', 'message', 'status', 'createdAt'])
+        && data.keys().hasOnly(['name', 'email', 'subject', 'message', 'status', 'createdAt'])
+        && isBoundedString(data.name, 1, 120)
+        && isBoundedString(data.email, 5, 200)
+        && isBoundedString(data.subject, 1, 180)
+        && isBoundedString(data.message, 5, 2500)
+        && data.status in ['unread', 'read', 'replied']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNewsletterSubscriber(data) {
+      return data.keys().hasAll(['email', 'createdAt'])
+        && data.keys().hasOnly(['email', 'createdAt'])
+        && isBoundedString(data.email, 5, 200)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUserPreference(data, uid) {
+      return data.keys().hasAll(['ownerId', 'theme', 'accentColor', 'density', 'language', 'currency', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'theme', 'accentColor', 'density', 'language', 'currency', 'dateFormat', 'sidebarCompact', 'widgetOrder', 'sessionTimeoutMins', 'updatedAt'])
+        && data.ownerId == uid
+        && data.theme in ['light', 'dark']
+        && isBoundedString(data.accentColor, 3, 30)
+        && data.density in ['comfortable', 'compact']
+        && data.language in ['en', 'bn']
+        && data.currency in ['INR', 'USD', 'EUR', 'GBP']
+        && isOptionalString(data, 'dateFormat', 30)
+        && (!('sidebarCompact' in data) || data.sidebarCompact is bool)
+        && isBoundedStringList(data, 'widgetOrder', 20)
+        && (!('sessionTimeoutMins' in data) || (data.sessionTimeoutMins is number && data.sessionTimeoutMins >= 5 && data.sessionTimeoutMins <= 240))
+        && data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // Collection Match Blocks (Exhaustive Coverage)
+    // =========================================================================
+
+    // Users (PII isolated to self or Admin)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(userId) && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId) && isValidUserProfile(incoming(), userId)
+        && (isAdmin() || (request.auth.uid == userId && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'lastLoginAt', 'updatedAt'])))
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isSuperAdmin() && isValidId(userId);
+    }
+
+    // User Authorizations (RBAC — Super Admin managed)
+    match /userAuthorizations/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isSuperAdmin());
+      allow list: if isSuperAdmin();
+      allow create: if isSuperAdmin() && isValidId(userId)
+        && isValidUserAuthorization(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSuperAdmin() && isValidId(userId)
+        && isValidUserAuthorization(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isSuperAdmin() && isValidId(userId);
+    }
+
+    // Email Whitelist (Super Admin managed)
+    match /emailWhitelist/{entryId} {
+      allow get: if isVerified() && isValidId(entryId) && isSuperAdmin();
+      allow list: if isSuperAdmin();
+      allow create: if isSuperAdmin() && isValidId(entryId)
+        && isValidWhitelistEntry(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isSuperAdmin() && isValidId(entryId);
+    }
+
+    // Registration Requests
+    match /registrationRequests/{reqId} {
+      allow get: if isSignedIn() && isValidId(reqId) && (request.auth.uid == reqId || isSuperAdmin());
+      allow list: if isSuperAdmin();
+      allow create: if isVerified() && isValidId(reqId) && request.auth.uid == reqId
+        && isValidRegistrationRequest(incoming(), reqId)
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSuperAdmin() && isValidId(reqId)
+        && isValidRegistrationRequest(incoming(), reqId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isSuperAdmin() && isValidId(reqId);
+    }
+
+    // Projects
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId) && isAuthorizedUser();
+      allow list: if isAuthorizedUser();
+      allow create: if isValidId(projectId) && isAuthorizedUser()
+        && isValidProject(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(projectId) && isAuthorizedUser()
+        && isValidProject(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'clientName', 'description', 'status', 'progress', 'budget', 'spent', 'deadline', 'githubUrl', 'liveUrl', 'tags', 'team', 'notes', 'updatedAt'])) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'progress', 'notes', 'updatedAt']))
+        );
+      allow delete: if isValidId(projectId) && (isAdmin() || (isAuthorizedUser() && existing().ownerId == request.auth.uid));
+    }
+
+    // Tasks
+    match /tasks/{taskId} {
+      allow get: if isValidId(taskId) && isAuthorizedUser();
+      allow list: if isAuthorizedUser();
+      allow create: if isValidId(taskId) && isAuthorizedUser()
+        && isValidTask(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(taskId) && isAuthorizedUser()
+        && isValidTask(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'projectId', 'priority', 'status', 'dueDate', 'recurring', 'assignee', 'trackedSeconds', 'labels', 'subtasks', 'updatedAt'])) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'trackedSeconds', 'subtasks', 'updatedAt']))
+        );
+      allow delete: if isValidId(taskId) && (isAdmin() || (isAuthorizedUser() && existing().ownerId == request.auth.uid));
+    }
+
+    // Clients
+    match /clients/{clientId} {
+      allow get: if isValidId(clientId) && isAuthorizedUser();
+      allow list: if isAuthorizedUser();
+      allow create: if isValidId(clientId) && isAuthorizedUser()
+        && isValidClient(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(clientId) && isAuthorizedUser()
+        && isValidClient(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'company', 'email', 'phone', 'stage', 'leadSource', 'rating', 'totalValue', 'followUpDate', 'notes', 'updatedAt'])) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['stage', 'followUpDate', 'notes', 'updatedAt']))
+        );
+      allow delete: if isValidId(clientId) && isAdmin();
+    }
+
+    // Proposals (with terminal state locking on accepted/rejected)
+    match /proposals/{proposalId} {
+      allow get: if isValidId(proposalId) && isAuthorizedUser();
+      allow list: if isAuthorizedUser();
+      allow create: if isValidId(proposalId) && isAuthorizedUser()
+        && isValidProposal(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(proposalId) && isAuthorizedUser()
+        && isValidProposal(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (!(existing().status in ['accepted', 'rejected']) && existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'clientName', 'clientEmail', 'template', 'status', 'currency', 'totalAmount', 'expiryDate', 'summary', 'revision', 'signedAuditHash', 'updatedAt']))
+        );
+      allow delete: if isValidId(proposalId) && isAdmin();
+    }
+
+    // Transactions (Financial records — Admin-protected deletes)
+    match /transactions/{txId} {
+      allow get: if isValidId(txId) && isAuthorizedUser();
+      allow list: if isAuthorizedUser();
+      allow create: if isValidId(txId) && isAuthorizedUser()
+        && isValidTransaction(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(txId) && isAuthorizedUser()
+        && isValidTransaction(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().status != 'reconciled' && existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'referenceId', 'updatedAt']))
+        );
+      allow delete: if isValidId(txId) && isAdmin();
+    }
+
+    // Bank Accounts
+    match /accounts/{accountId} {
+      allow get: if isValidId(accountId) && isAuthorizedUser();
+      allow list: if isAuthorizedUser();
+      allow create: if isValidId(accountId) && isAdmin()
+        && isValidBankAccount(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(accountId) && isAdmin()
+        && isValidBankAccount(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'bankName', 'accountType', 'currency', 'balance', 'upiId', 'updatedAt']);
+      allow delete: if isValidId(accountId) && isAdmin();
+    }
+
+    // Invoices
+    match /invoices/{invoiceId} {
+      allow get: if isValidId(invoiceId) && isAuthorizedUser();
+      allow list: if isAuthorizedUser();
+      allow create: if isValidId(invoiceId) && isAuthorizedUser()
+        && isValidInvoice(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(invoiceId) && isAuthorizedUser()
+        && isValidInvoice(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().status != 'paid' && existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'dueDate', 'updatedAt']))
+        );
+      allow delete: if isValidId(invoiceId) && isAdmin();
+    }
+
+    // Document Vault Folders
+    match /folders/{folderId} {
+      allow get: if isValidId(folderId) && isAuthorizedUser();
+      allow list: if isAuthorizedUser();
+      allow create: if isValidId(folderId) && isAuthorizedUser()
+        && isValidVaultFolder(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(folderId) && isAuthorizedUser()
+        && isValidVaultFolder(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isAdmin() || (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'parentId', 'category', 'isSensitive', 'updatedAt'])));
+      allow delete: if isValidId(folderId) && (isAdmin() || (isAuthorizedUser() && existing().ownerId == request.auth.uid));
+    }
+
+    // Document Groups (Multi-file logical groups)
+    match /documentGroups/{groupId} {
+      allow get: if isValidId(groupId) && isAuthorizedUser();
+      allow list: if isAuthorizedUser();
+      allow create: if isValidId(groupId) && isAuthorizedUser()
+        && isValidDocumentGroup(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(groupId) && isAuthorizedUser()
+        && isValidDocumentGroup(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isAdmin() || (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'folderId', 'category', 'tags', 'isSensitive', 'isDeleted', 'fileCount', 'thumbnailUrl', 'shareToken', 'shareRevoked', 'updatedAt'])));
+      allow delete: if isValidId(groupId) && isAdmin();
+    }
+
+    // Vault Documents
+    match /documents/{docId} {
+      allow get: if isValidId(docId) && isAuthorizedUser();
+      allow list: if isAuthorizedUser();
+      allow create: if isValidId(docId) && isAuthorizedUser()
+        && isValidVaultDocument(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(docId) && isAuthorizedUser()
+        && isValidVaultDocument(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isAdmin() || (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['groupId', 'folderId', 'displayName', 'isSensitive', 'isDeleted', 'tags', 'updatedAt'])));
+      allow delete: if isValidId(docId) && (isAdmin() || (isAuthorizedUser() && existing().ownerId == request.auth.uid));
+    }
+
+    // Calendar Events
+    match /calendarEvents/{eventId} {
+      allow get: if isValidId(eventId) && isAuthorizedUser();
+      allow list: if isAuthorizedUser();
+      allow create: if isValidId(eventId) && isAuthorizedUser()
+        && isValidCalendarEvent(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(eventId) && isAuthorizedUser()
+        && isValidCalendarEvent(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isAdmin() || (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'date', 'startTime', 'endTime', 'timezone', 'notes', 'updatedAt'])));
+      allow delete: if isValidId(eventId) && (isAdmin() || (isAuthorizedUser() && existing().ownerId == request.auth.uid));
+    }
+
+    // Chat Messages & Announcements
+    match /messages/{msgId} {
+      allow get: if isValidId(msgId) && isAuthorizedUser();
+      allow list: if isAuthorizedUser();
+      allow create: if isValidId(msgId) && isAuthorizedUser()
+        && isValidChatMessage(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(msgId) && (isAdmin() || (isAuthorizedUser() && existing().ownerId == request.auth.uid));
+    }
+
+    // Activity & Security Logs (Append-only)
+    match /activityLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isAuthorizedUser()
+        && isValidActivityLog(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isSuperAdmin() && isValidId(logId);
+    }
+
+    // Backups
+    match /backups/{backupId} {
+      allow get: if isValidId(backupId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(backupId) && isAdmin()
+        && isValidBackupRecord(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isSuperAdmin() && isValidId(backupId);
+    }
+
+    // Automation Rules
+    match /automationRules/{ruleId} {
+      allow get: if isValidId(ruleId) && isAuthorizedUser();
+      allow list: if isAuthorizedUser();
+      allow create: if isValidId(ruleId) && isAdmin()
+        && isValidAutomationRule(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(ruleId) && isAdmin()
+        && isValidAutomationRule(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'trigger', 'action', 'requiresApproval', 'enabled', 'updatedAt']);
+      allow delete: if isValidId(ruleId) && isAdmin();
+    }
+
+    // Website Content & SEO (Public read, Admin write)
+    match /websiteContent/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if true;
+      allow create: if isValidId(docId) && isAdmin()
+        && isValidWebsiteContent(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(docId) && isAdmin()
+        && isValidWebsiteContent(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['section', 'heroTitle', 'heroSubtitle', 'aboutBioEn', 'aboutBioBn', 'profilePhotoUrl', 'githubUsername', 'metaTitle', 'metaDescription', 'keywords', 'updatedBy', 'updatedAt']);
+      allow delete: if isSuperAdmin() && isValidId(docId);
+    }
+
+    // Blog Posts (Public read ONLY for published posts; Admin full management)
+    match /blogPosts/{postId} {
+      allow get: if isValidId(postId) && (existing().status == 'published' || isAuthorizedUser());
+      allow list: if resource.data.status == 'published' || isAuthorizedUser();
+      allow create: if isValidId(postId) && isAdmin()
+        && isValidBlogPost(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(postId) && isAdmin()
+        && isValidBlogPost(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'slug', 'excerpt', 'content', 'language', 'status', 'publishDate', 'version', 'updatedAt']);
+      allow delete: if isValidId(postId) && isAdmin();
+    }
+
+    // Public Contact Inquiries (Public create, Admin read/manage)
+    match /contactMessages/{msgId} {
+      allow get: if isValidId(msgId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(msgId)
+        && isValidContactMessage(incoming())
+        && incoming().status == 'unread'
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(msgId) && isAdmin()
+        && isValidContactMessage(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(msgId) && isAdmin();
+    }
+
+    // Newsletter Subscribers (Public create, Admin read/delete)
+    match /newsletterSubscribers/{subId} {
+      allow get: if isValidId(subId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(subId)
+        && isValidNewsletterSubscriber(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(subId) && isAdmin();
+    }
+
+    // User UI Preferences (Owner-only)
+    match /userPreferences/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isVerified() && isValidId(userId) && request.auth.uid == userId
+        && isValidUserPreference(incoming(), userId)
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId) && request.auth.uid == userId
+        && isValidUserPreference(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['theme', 'accentColor', 'density', 'language', 'currency', 'dateFormat', 'sidebarCompact', 'widgetOrder', 'sessionTimeoutMins', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(userId) && request.auth.uid == userId;
+    }
+  }
+}

@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>SAYAN NEXUS — Redirecting</title>
+    <script>
+      // Single Page App redirect for GitHub Pages subpath deployment
+      (function () {
+        var l = window.location;
+        var base = l.pathname.split('/').slice(0, 2).join('/');
+        l.replace(l.protocol + '//' + l.host + base + '/#' + l.pathname + l.search);
+      })();
+    </script>
+  </head>
+  <body></body>
+</html>

@@ -1,0 +1,457 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user account profile.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "lastLoginAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "UserAuthorization": {
+      "title": "UserAuthorization",
+      "description": "RBAC role and custom permissions record managed by Super Admin.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["super_admin", "admin", "manager", "member", "viewer"] },
+        "status": { "type": "string", "enum": ["authorized", "revoked"] },
+        "permissions": { "type": "array" },
+        "grantedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "status", "permissions", "grantedBy", "createdAt", "updatedAt"]
+    },
+    "EmailWhitelistEntry": {
+      "title": "EmailWhitelistEntry",
+      "description": "Email address pre-authorized by Super Admin.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 200 },
+        "role": { "type": "string", "enum": ["admin", "manager", "member", "viewer"] },
+        "addedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "role", "addedBy", "createdAt"]
+    },
+    "RegistrationRequest": {
+      "title": "RegistrationRequest",
+      "description": "Access request submitted by an unauthorized authenticated user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "reason": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "Managed software project with timeline, budget, progress, and GitHub link.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 160 },
+        "clientName": { "type": "string", "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["planning", "running", "pending", "maintenance", "completed"] },
+        "progress": { "type": "number" },
+        "budget": { "type": "number" },
+        "spent": { "type": "number" },
+        "deadline": { "type": "string", "maxLength": 40 },
+        "githubUrl": { "type": "string", "maxLength": 400 },
+        "liveUrl": { "type": "string", "maxLength": 400 },
+        "tags": { "type": "array" },
+        "team": { "type": "array" },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "status", "progress", "budget", "spent", "createdAt", "updatedAt"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "Project or operational task with priority, subtasks, and time tracking.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "projectId": { "type": "string", "maxLength": 128 },
+        "priority": { "type": "string", "enum": ["low", "medium", "high", "urgent"] },
+        "status": { "type": "string", "enum": ["todo", "in_progress", "review", "completed"] },
+        "dueDate": { "type": "string", "maxLength": 40 },
+        "recurring": { "type": "string", "enum": ["none", "daily", "weekly", "monthly"] },
+        "assignee": { "type": "string", "maxLength": 120 },
+        "trackedSeconds": { "type": "number" },
+        "labels": { "type": "array" },
+        "subtasks": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "priority", "status", "trackedSeconds", "createdAt", "updatedAt"]
+    },
+    "Client": {
+      "title": "Client",
+      "description": "Business client profile, pipeline stage, rating, and private notes.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 140 },
+        "company": { "type": "string", "maxLength": 140 },
+        "email": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "stage": { "type": "string", "enum": ["lead", "contacted", "proposal", "active", "retained"] },
+        "leadSource": { "type": "string", "maxLength": 80 },
+        "rating": { "type": "number" },
+        "totalValue": { "type": "number" },
+        "followUpDate": { "type": "string", "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "email", "stage", "rating", "createdAt", "updatedAt"]
+    },
+    "Proposal": {
+      "title": "Proposal",
+      "description": "Client proposal with pricing breakdown, expiry, revisions, and audit signing trail.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "clientName": { "type": "string", "maxLength": 140 },
+        "clientEmail": { "type": "string", "maxLength": 200 },
+        "template": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["draft", "sent", "accepted", "rejected", "expired"] },
+        "currency": { "type": "string", "maxLength": 10 },
+        "totalAmount": { "type": "number" },
+        "expiryDate": { "type": "string", "maxLength": 40 },
+        "summary": { "type": "string", "maxLength": 3000 },
+        "revision": { "type": "number" },
+        "signedAuditHash": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "clientName", "status", "currency", "totalAmount", "revision", "createdAt", "updatedAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Double-entry financial transaction record with GST/Tax and reconciliation status.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["income", "expense", "transfer"] },
+        "title": { "type": "string", "maxLength": 180 },
+        "amount": { "type": "number" },
+        "taxAmount": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 10 },
+        "category": { "type": "string", "maxLength": 80 },
+        "accountName": { "type": "string", "maxLength": 100 },
+        "debitAccount": { "type": "string", "maxLength": 100 },
+        "creditAccount": { "type": "string", "maxLength": 100 },
+        "paymentMethod": { "type": "string", "enum": ["upi", "bank_transfer", "card", "cash", "gateway"] },
+        "referenceId": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["paid", "pending", "reconciled"] },
+        "date": { "type": "string", "maxLength": 40 },
+        "recurring": { "type": "string", "enum": ["none", "monthly", "quarterly", "yearly"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "type", "title", "amount", "currency", "category", "debitAccount", "creditAccount", "paymentMethod", "status", "date", "createdAt", "updatedAt"]
+    },
+    "BankAccount": {
+      "title": "BankAccount",
+      "description": "Managed financial account summary (never stores credentials or secrets).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "bankName": { "type": "string", "maxLength": 120 },
+        "accountType": { "type": "string", "enum": ["checking", "savings", "upi", "business", "wallet"] },
+        "currency": { "type": "string", "maxLength": 10 },
+        "balance": { "type": "number" },
+        "upiId": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "bankName", "accountType", "currency", "balance", "createdAt", "updatedAt"]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "Client invoice with GST calculation and payment tracking.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "invoiceNumber": { "type": "string", "maxLength": 60 },
+        "clientName": { "type": "string", "maxLength": 140 },
+        "subtotal": { "type": "number" },
+        "gstRate": { "type": "number" },
+        "total": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 10 },
+        "status": { "type": "string", "enum": ["draft", "sent", "paid", "overdue"] },
+        "dueDate": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "invoiceNumber", "clientName", "subtotal", "gstRate", "total", "currency", "status", "dueDate", "createdAt", "updatedAt"]
+    },
+    "VaultFolder": {
+      "title": "VaultFolder",
+      "description": "Document Vault category or custom folder supporting subfolders.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "parentId": { "type": "string", "maxLength": 128 },
+        "category": { "type": "string", "maxLength": 60 },
+        "isSensitive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "category", "isSensitive", "createdAt", "updatedAt"]
+    },
+    "DocumentGroup": {
+      "title": "DocumentGroup",
+      "description": "Logical multi-file document group (e.g., Aadhaar Card containing PDF + Front + Back).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 160 },
+        "folderId": { "type": "string", "maxLength": 128 },
+        "category": { "type": "string", "maxLength": 60 },
+        "tags": { "type": "array" },
+        "isSensitive": { "type": "boolean" },
+        "isDeleted": { "type": "boolean" },
+        "fileCount": { "type": "number" },
+        "thumbnailUrl": { "type": "string", "maxLength": 600 },
+        "shareToken": { "type": "string", "maxLength": 128 },
+        "shareRevoked": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "category", "isSensitive", "isDeleted", "fileCount", "createdAt", "updatedAt"]
+    },
+    "VaultDocument": {
+      "title": "VaultDocument",
+      "description": "Individual file record inside a Document Group or folder.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "groupId": { "type": "string", "maxLength": 128 },
+        "folderId": { "type": "string", "maxLength": 128 },
+        "originalFileName": { "type": "string", "maxLength": 240 },
+        "displayName": { "type": "string", "maxLength": 240 },
+        "mimeType": { "type": "string", "maxLength": 120 },
+        "fileKind": { "type": "string", "enum": ["pdf", "image", "office", "video", "audio", "archive", "other"] },
+        "sizeBytes": { "type": "number" },
+        "storageProvider": { "type": "string", "enum": ["cloudinary", "reference", "local_preview"] },
+        "fileUrl": { "type": "string", "maxLength": 1000 },
+        "isSensitive": { "type": "boolean" },
+        "isDeleted": { "type": "boolean" },
+        "tags": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "groupId", "originalFileName", "displayName", "mimeType", "fileKind", "sizeBytes", "storageProvider", "isSensitive", "isDeleted", "createdAt", "updatedAt"]
+    },
+    "CalendarEvent": {
+      "title": "CalendarEvent",
+      "description": "Unified schedule event for meetings, milestones, and reminders.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 180 },
+        "category": { "type": "string", "enum": ["meeting", "deadline", "task", "reminder", "maintenance"] },
+        "date": { "type": "string", "maxLength": 40 },
+        "startTime": { "type": "string", "maxLength": 20 },
+        "endTime": { "type": "string", "maxLength": 20 },
+        "timezone": { "type": "string", "maxLength": 60 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "category", "date", "timezone", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Internal team/project real-time chat message.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "channelId": { "type": "string", "maxLength": 80 },
+        "senderName": { "type": "string", "maxLength": 120 },
+        "body": { "type": "string", "maxLength": 2000 },
+        "mentions": { "type": "array" },
+        "isAnnouncement": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "channelId", "senderName", "body", "isAnnouncement", "createdAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Audit log for workspace actions.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 200 },
+        "module": { "type": "string", "maxLength": 60 },
+        "action": { "type": "string", "maxLength": 240 },
+        "severity": { "type": "string", "enum": ["info", "warning", "security"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "actorEmail", "module", "action", "severity", "createdAt"]
+    },
+    "BackupRecord": {
+      "title": "BackupRecord",
+      "description": "Metadata and integrity checksum for exported cloud backups.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "label": { "type": "string", "maxLength": 160 },
+        "encrypted": { "type": "boolean" },
+        "recordCount": { "type": "number" },
+        "checksumSha256": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "label", "encrypted", "recordCount", "checksumSha256", "createdAt"]
+    },
+    "AutomationRule": {
+      "title": "AutomationRule",
+      "description": "Workflow automation rule with approval guard for sensitive actions.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 160 },
+        "trigger": { "type": "string", "maxLength": 120 },
+        "action": { "type": "string", "maxLength": 240 },
+        "requiresApproval": { "type": "boolean" },
+        "enabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "trigger", "action", "requiresApproval", "enabled", "createdAt", "updatedAt"]
+    },
+    "WebsiteContent": {
+      "title": "WebsiteContent",
+      "description": "CMS-managed public portfolio configuration, profile photo, and SEO settings.",
+      "type": "object",
+      "properties": {
+        "section": { "type": "string", "maxLength": 60 },
+        "heroTitle": { "type": "string", "maxLength": 180 },
+        "heroSubtitle": { "type": "string", "maxLength": 400 },
+        "aboutBioEn": { "type": "string", "maxLength": 3000 },
+        "aboutBioBn": { "type": "string", "maxLength": 3000 },
+        "profilePhotoUrl": { "type": "string", "maxLength": 1500 },
+        "githubUsername": { "type": "string", "maxLength": 80 },
+        "metaTitle": { "type": "string", "maxLength": 120 },
+        "metaDescription": { "type": "string", "maxLength": 240 },
+        "keywords": { "type": "string", "maxLength": 500 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["section", "updatedBy", "updatedAt"]
+    },
+    "BlogPost": {
+      "title": "BlogPost",
+      "description": "CMS blog post or technical article with draft/publish workflow.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "slug": { "type": "string", "maxLength": 160, "pattern": "^[a-z0-9\\-]+$" },
+        "excerpt": { "type": "string", "maxLength": 400 },
+        "content": { "type": "string", "maxLength": 15000 },
+        "language": { "type": "string", "enum": ["en", "bn"] },
+        "status": { "type": "string", "enum": ["draft", "scheduled", "published"] },
+        "publishDate": { "type": "string", "maxLength": 40 },
+        "version": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "slug", "content", "language", "status", "version", "createdAt", "updatedAt"]
+    },
+    "ContactMessage": {
+      "title": "ContactMessage",
+      "description": "Public portfolio contact inquiry.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 200 },
+        "subject": { "type": "string", "maxLength": 180 },
+        "message": { "type": "string", "maxLength": 2500 },
+        "status": { "type": "string", "enum": ["unread", "read", "replied"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "email", "subject", "message", "status", "createdAt"]
+    },
+    "NewsletterSubscriber": {
+      "title": "NewsletterSubscriber",
+      "description": "Public newsletter subscriber record.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "createdAt"]
+    },
+    "UserPreference": {
+      "title": "UserPreference",
+      "description": "Persistent UI customization preferences for authorized users.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "theme": { "type": "string", "enum": ["light", "dark"] },
+        "accentColor": { "type": "string", "maxLength": 30 },
+        "density": { "type": "string", "enum": ["comfortable", "compact"] },
+        "language": { "type": "string", "enum": ["en", "bn"] },
+        "currency": { "type": "string", "enum": ["INR", "USD", "EUR", "GBP"] },
+        "dateFormat": { "type": "string", "maxLength": 30 },
+        "sidebarCompact": { "type": "boolean" },
+        "widgetOrder": { "type": "array" },
+        "sessionTimeoutMins": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "theme", "accentColor", "density", "language", "currency", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "User profiles isolated to owner or admin." },
+    "/userAuthorizations/{userId}": { "schema": { "$ref": "#/entities/UserAuthorization" }, "description": "RBAC roles and custom permissions." },
+    "/emailWhitelist/{entryId}": { "schema": { "$ref": "#/entities/EmailWhitelistEntry" }, "description": "Super Admin managed email whitelist." },
+    "/registrationRequests/{reqId}": { "schema": { "$ref": "#/entities/RegistrationRequest" }, "description": "Pending user authorization requests." },
+    "/projects/{projectId}": { "schema": { "$ref": "#/entities/Project" }, "description": "Private managed projects." },
+    "/tasks/{taskId}": { "schema": { "$ref": "#/entities/Task" }, "description": "Task tracking and time logs." },
+    "/clients/{clientId}": { "schema": { "$ref": "#/entities/Client" }, "description": "Client CRM records." },
+    "/proposals/{proposalId}": { "schema": { "$ref": "#/entities/Proposal" }, "description": "Proposals and contracts." },
+    "/transactions/{txId}": { "schema": { "$ref": "#/entities/Transaction" }, "description": "Double-entry accounting transactions." },
+    "/accounts/{accountId}": { "schema": { "$ref": "#/entities/BankAccount" }, "description": "Bank and UPI accounts." },
+    "/invoices/{invoiceId}": { "schema": { "$ref": "#/entities/Invoice" }, "description": "Client invoices with GST." },
+    "/folders/{folderId}": { "schema": { "$ref": "#/entities/VaultFolder" }, "description": "Document Vault folder tree." },
+    "/documentGroups/{groupId}": { "schema": { "$ref": "#/entities/DocumentGroup" }, "description": "Logical multi-file document groups." },
+    "/documents/{docId}": { "schema": { "$ref": "#/entities/VaultDocument" }, "description": "Document Vault file metadata." },
+    "/calendarEvents/{eventId}": { "schema": { "$ref": "#/entities/CalendarEvent" }, "description": "Unified scheduling calendar events." },
+    "/messages/{msgId}": { "schema": { "$ref": "#/entities/ChatMessage" }, "description": "Real-time team chat & announcements." },
+    "/activityLogs/{logId}": { "schema": { "$ref": "#/entities/ActivityLog" }, "description": "Audit and security activity logs." },
+    "/backups/{backupId}": { "schema": { "$ref": "#/entities/BackupRecord" }, "description": "Backup snapshots and SHA-256 verification." },
+    "/automationRules/{ruleId}": { "schema": { "$ref": "#/entities/AutomationRule" }, "description": "Workflow automation rules." },
+    "/websiteContent/{docId}": { "schema": { "$ref": "#/entities/WebsiteContent" }, "description": "Public CMS and SEO settings." },
+    "/blogPosts/{postId}": { "schema": { "$ref": "#/entities/BlogPost" }, "description": "CMS blog posts and articles." },
+    "/contactMessages/{msgId}": { "schema": { "$ref": "#/entities/ContactMessage" }, "description": "Public portfolio contact form inquiries." },
+    "/newsletterSubscribers/{subId}": { "schema": { "$ref": "#/entities/NewsletterSubscriber" }, "description": "Public newsletter signups." },
+    "/userPreferences/{userId}": { "schema": { "$ref": "#/entities/UserPreference" }, "description": "Per-user UI customization settings." }
+  }
+}

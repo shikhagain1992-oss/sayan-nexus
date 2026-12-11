@@ -1,0 +1,71 @@
+import React, { useState, useEffect } from 'react';
+import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { NexusProvider, useNexus } from './context/NexusContext';
+import { PublicPortfolio } from './components/portfolio/PublicPortfolio';
+import { AuthPortalGate } from './components/auth/AuthPortalGate';
+import { PrivatePortal } from './components/portal/PrivatePortal';
+
+function NexusRouter() {
+  const { authReady, user, isAuthorized } = useNexus();
+  const [view, setView] = useState<'portfolio' | 'portal'>(() => {
+    if (typeof window !== 'undefined' && window.location.hash === '#portal') {
+      return 'portal';
+    }
+    return 'portfolio';
+  });
+
+  useEffect(() => {
+    const onHash = () => {
+      if (window.location.hash === '#portal') {
+        setView('portal');
+      }
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  const openPortal = () => {
+    setView('portal');
+    window.history.replaceState(null, '', '#portal');
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  };
+
+  const backToPortfolio = () => {
+    setView('portfolio');
+    window.history.replaceState(null, '', '#home');
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  };
+
+  if (view === 'portfolio') {
+    return <PublicPortfolio onOpenPortal={openPortal} />;
+  }
+
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#060B18] flex items-center justify-center p-6">
+        <div className="text-center space-y-3">
+          <div className="w-8 h-8 rounded-full border-2 border-[#0071E3] border-t-transparent animate-spin mx-auto" />
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            Verifying SAYAN NEXUS session...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user || !isAuthorized) {
+    return <AuthPortalGate onBackToPortfolio={backToPortfolio} />;
+  }
+
+  return <PrivatePortal onBackToPortfolio={backToPortfolio} />;
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <NexusProvider>
+        <NexusRouter />
+      </NexusProvider>
+    </ErrorBoundary>
+  );
+}
