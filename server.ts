@@ -650,8 +650,18 @@ async function startServer() {
     const distDir = path.resolve(__dirname, 'dist');
     const distIndex = path.join(distDir, 'index.html');
     if (fs.existsSync(distIndex) && process.env.BACKEND_ONLY !== 'true') {
-      app.use(express.static(distDir));
-      app.get('*', (_req, res) => {
+      app.use(
+        express.static(distDir, {
+          index: false,
+          maxAge: '7d',
+        })
+      );
+      app.get('*', (req, res) => {
+        if (req.path.startsWith('/api/') || req.path.startsWith('/assets/')) {
+          res.status(404).json({ error: 'Resource not found.' });
+          return;
+        }
+        res.setHeader('Cache-Control', 'no-store');
         res.sendFile(distIndex);
       });
     } else {

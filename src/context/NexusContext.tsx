@@ -110,6 +110,24 @@ const ACCENT_MAP: Record<string, string> = {
   crimson: '#E11D48',
 };
 
+function safeGetStorage(key: string): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function safeSetStorage(key: string, value: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage quota or iframe privacy restrictions
+  }
+}
+
 export function NexusProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -118,17 +136,13 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
 
   // Theme & UI preferences
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = window.localStorage.getItem('sayan_nexus_theme');
-      if (saved === 'dark' || saved === 'light') return saved;
-    }
+    const saved = safeGetStorage('sayan_nexus_theme');
+    if (saved === 'dark' || saved === 'light') return saved;
     return 'light';
   });
   const [language, setLanguageState] = useState<LanguageCode>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = window.localStorage.getItem('sayan_nexus_lang');
-      if (saved === 'bn' || saved === 'en') return saved;
-    }
+    const saved = safeGetStorage('sayan_nexus_lang');
+    if (saved === 'bn' || saved === 'en') return saved;
     return 'en';
   });
   const [currency, setCurrencyState] = useState<CurrencyCode>('INR');
@@ -171,7 +185,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
     } else {
       root.classList.remove('dark');
     }
-    window.localStorage.setItem('sayan_nexus_theme', theme);
+    safeSetStorage('sayan_nexus_theme', theme);
   }, [theme]);
 
   useEffect(() => {
@@ -185,7 +199,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
 
   const setLanguage = useCallback((lang: LanguageCode) => {
     setLanguageState(lang);
-    window.localStorage.setItem('sayan_nexus_lang', lang);
+    safeSetStorage('sayan_nexus_lang', lang);
   }, []);
 
   const setCurrency = useCallback((cur: CurrencyCode) => {

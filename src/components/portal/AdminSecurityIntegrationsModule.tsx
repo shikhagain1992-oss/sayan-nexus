@@ -20,7 +20,6 @@ import { fetchNexusApi, getApiBaseUrl } from '../../lib/apiClient';
 import { useNexus } from '../../context/NexusContext';
 import { generateSafeDocId } from '../../utils/nexusLogic';
 import type { CurrencyCode, LanguageCode, RegistrationRequest, UserRole } from '../../types/nexus';
-import type { ParsedWhatsAppEvent } from '../../utils/whatsappWebhook';
 
 interface AdminSecurityIntegrationsModuleProps {
   mode: 'security_users' | 'integrations' | 'customize';
@@ -37,6 +36,24 @@ interface IntegrationsStatusResponse {
   };
 }
 
+type WhatsAppWebhookEventItem =
+  | {
+      kind: 'message';
+      messageId: string;
+      type: string;
+      senderName: string;
+      fromMasked: string;
+      textPreview: string;
+    }
+  | {
+      kind: 'status';
+      messageId: string;
+      status: string;
+      recipientMasked: string;
+      errorCode?: number;
+      errorTitle?: string;
+    };
+
 interface WhatsAppWebhookEventsResponse {
   configured: boolean;
   outboundConfigured: boolean;
@@ -44,7 +61,7 @@ interface WhatsAppWebhookEventsResponse {
     recentCount: number;
     trackedKeys: number;
   };
-  events: ParsedWhatsAppEvent[];
+  events: WhatsAppWebhookEventItem[];
 }
 
 export function AdminSecurityIntegrationsModule({ mode }: AdminSecurityIntegrationsModuleProps) {
