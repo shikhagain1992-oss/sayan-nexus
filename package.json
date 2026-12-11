@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "tsx server.ts",
     "start": "tsx server.ts",
+    "start:bun": "bun server.ts",
     "build": "vite build",
     "build:pages": "VITE_BASE_PATH=/sayan-nexus/ vite build",
     "preview": "vite preview",

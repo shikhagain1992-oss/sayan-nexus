@@ -10,13 +10,17 @@ import {
   RefreshCw,
   CheckCircle2,
   XCircle,
+  Copy,
+  Check,
+  MessageSquare,
 } from 'lucide-react';
 import { deleteDoc, doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
-import { fetchNexusApi } from '../../lib/apiClient';
+import { fetchNexusApi, getApiBaseUrl } from '../../lib/apiClient';
 import { useNexus } from '../../context/NexusContext';
 import { generateSafeDocId } from '../../utils/nexusLogic';
 import type { CurrencyCode, LanguageCode, RegistrationRequest, UserRole } from '../../types/nexus';
+import type { ParsedWhatsAppEvent } from '../../utils/whatsappWebhook';
 
 interface AdminSecurityIntegrationsModuleProps {
   mode: 'security_users' | 'integrations' | 'customize';
@@ -27,7 +31,20 @@ interface IntegrationsStatusResponse {
     connected: boolean;
     mode: string;
     cloudName?: string | null;
+    webhookConfigured?: boolean;
+    outboundConfigured?: boolean;
+    webhookRoute?: string;
   };
+}
+
+interface WhatsAppWebhookEventsResponse {
+  configured: boolean;
+  outboundConfigured: boolean;
+  stats: {
+    recentCount: number;
+    trackedKeys: number;
+  };
+  events: ParsedWhatsAppEvent[];
 }
 
 export function AdminSecurityIntegrationsModule({ mode }: AdminSecurityIntegrationsModuleProps) {
@@ -68,8 +85,11 @@ export function AdminSecurityIntegrationsModule({ mode }: AdminSecurityIntegrati
   const [backupStatus, setBackupStatus] = useState('');
   const [backupBusy, setBackupBusy] = useState(false);
 
-  // Live Integrations Status
+  // Live Integrations Status & WhatsApp Webhook Monitor
   const [integrations, setIntegrations] = useState<IntegrationsStatusResponse | null>(null);
+  const [waWebhook, setWaWebhook] = useState<WhatsAppWebhookEventsResponse | null>(null);
+  const [waWebhookError, setWaWebhookError] = useState('');
+  const [copiedWebhookUrl, setCopiedWebhookUrl] = useState(false);
   const [loadingInt, setLoadingInt] = useState(false);
 
   // UI Customization state
@@ -83,10 +103,17 @@ export function AdminSecurityIntegrationsModule({ mode }: AdminSecurityIntegrati
 
   const fetchIntegrations = async () => {
     setLoadingInt(true);
+    setWaWebhookError('');
     try {
-      const resp = await fetchNexusApi<IntegrationsStatusResponse>('/api/integrations/status', {
-        requireAuth: true,
-      });
+      const [resp, waResp] = await Promise.all([
+        fetchNexusApi<IntegrationsStatusResponse>('/api/integrations/status', {
+          requireAuth: true,
+        }),
+        fetchNexusApi<WhatsAppWebhookEventsResponse>('/api/webhooks/whatsapp/events?limit=20', {
+          requireAuth: true,
+        }),
+      ]);
+
       if (resp.ok && resp.data) {
         setIntegrations(resp.data);
       } else if (resp.backendUnavailable) {
@@ -97,6 +124,13 @@ export function AdminSecurityIntegrationsModule({ mode }: AdminSecurityIntegrati
             mode: 'Static GitHub Pages build — set VITE_API_BASE_URL to connect Express backend',
           },
         });
+      }
+
+      if (waResp.ok && waResp.data) {
+        setWaWebhook(waResp.data);
+      } else {
+        setWaWebhook(null);
+        if (waResp.error) setWaWebhookError(waResp.error);
       }
     } finally {
       setLoadingInt(false);
@@ -327,6 +361,127 @@ export function AdminSecurityIntegrationsModule({ mode }: AdminSecurityIntegrati
               </span>
             </div>
           ))}
+        </div>
+
+        {/* Live WhatsApp Business Cloud API Webhook Monitor (Express Backend — Spark Compatible) */}
+        <div className="p-6 rounded-2xl bg-white dark:bg-[#0D1528] border border-slate-200 dark:border-slate-800 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <MessageSquare className="w-5 h-5 text-[#0071E3] shrink-0 mt-0.5" />
+              <div>
+                <h2 className="text-base font-semibold text-[#0B1324] dark:text-white">
+                  WhatsApp Business Cloud API Webhook
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  Express HTTPS endpoint with constant-time Meta verification and X-Hub-Signature-256 validation (no Firebase Blaze upgrade required)
+                </p>
+              </div>
+            </div>
+            <span
+              className={`inline-flex items-center gap-1 text-xs font-medium ${
+                waWebhook?.configured
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              {waWebhook?.configured ? <CheckCircle2 className="w-4 h-4" /> : <XCircle className="w-4 h-4" />}
+              <span>{waWebhook?.configured ? 'Webhook Secrets Active' : 'Awaiting Server Secrets'}</span>
+            </span>
+          </div>
+
+          {(() => {
+            const configuredOrigin = getApiBaseUrl();
+            const isGithubPages =
+              typeof window !== 'undefined' && window.location.hostname.endsWith('github.io');
+            const callbackDisplay = configuredOrigin
+              ? `${configuredOrigin}/api/webhooks/whatsapp`
+              : isGithubPages
+                ? 'https://<your-express-backend-host>/api/webhooks/whatsapp'
+                : typeof window !== 'undefined'
+                  ? `${window.location.origin}/api/webhooks/whatsapp`
+                  : '/api/webhooks/whatsapp';
+
+            return (
+              <div className="grid md:grid-cols-2 gap-3 p-4 rounded-xl bg-[#F8FAFC] dark:bg-[#060B18] border border-slate-200 dark:border-slate-800 text-xs">
+                <div className="space-y-1">
+                  <p className="font-medium text-slate-500">Meta Callback URL</p>
+                  <div className="flex items-center gap-2">
+                    <code className="font-mono text-[#0B1324] dark:text-white break-all">{callbackDisplay}</code>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(callbackDisplay);
+                        setCopiedWebhookUrl(true);
+                        setTimeout(() => setCopiedWebhookUrl(false), 1800);
+                      }}
+                      className="p-1.5 rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
+                      aria-label="Copy WhatsApp Callback URL"
+                    >
+                      {copiedWebhookUrl ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <p className="font-medium text-slate-500">Required Server Environment Variables</p>
+                  <p className="font-mono text-slate-700 dark:text-slate-300">
+                    WHATSAPP_VERIFY_TOKEN, WHATSAPP_APP_SECRET
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    Route: <span className="font-mono">GET / POST /api/webhooks/whatsapp</span>
+                  </p>
+                </div>
+              </div>
+            );
+          })()}
+
+          {waWebhookError && (
+            <p className="text-xs text-amber-600 dark:text-amber-400">{waWebhookError}</p>
+          )}
+
+          {waWebhook && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs text-slate-500">
+                <span>Recent Verified Webhook Events ({waWebhook.stats.recentCount})</span>
+                <span className="font-mono">Deduplication keys: {waWebhook.stats.trackedKeys}</span>
+              </div>
+              {waWebhook.events.length === 0 ? (
+                <p className="text-xs text-slate-500 py-4 text-center border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
+                  No incoming WhatsApp messages or status updates received since last server start.
+                </p>
+              ) : (
+                <div className="divide-y divide-slate-200 dark:divide-slate-800 max-h-64 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800">
+                  {waWebhook.events.map((ev, idx) => (
+                    <div key={`${ev.kind}-${ev.messageId}-${idx}`} className="p-3 text-xs flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        {ev.kind === 'message' ? (
+                          <>
+                            <p className="font-semibold text-[#0B1324] dark:text-white">
+                              Incoming {ev.type.toUpperCase()} · {ev.senderName} ({ev.fromMasked})
+                            </p>
+                            <p className="mt-0.5 text-slate-600 dark:text-slate-300 break-words">{ev.textPreview}</p>
+                          </>
+                        ) : (
+                          <>
+                            <p className="font-semibold text-[#0B1324] dark:text-white">
+                              Status: {ev.status.toUpperCase()} · To {ev.recipientMasked}
+                            </p>
+                            {ev.errorCode && (
+                              <p className="mt-0.5 text-red-600 dark:text-red-400">
+                                Error {ev.errorCode}: {ev.errorTitle || 'Delivery failed'}
+                              </p>
+                            )}
+                          </>
+                        )}
+                      </div>
+                      <span className="font-mono text-[11px] text-slate-400 shrink-0">
+                        {ev.messageId ? ev.messageId.slice(0, 14) : 'no-id'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
     );

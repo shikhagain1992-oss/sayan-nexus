@@ -507,9 +507,11 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
                   <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
                     Full-Stack Developer · Founder, SAYAN NEXUS
                   </p>
-                  <p className="mt-4 text-xs text-slate-500 dark:text-slate-400 max-w-xs leading-relaxed">
-                    Add your real photograph at <code className="font-mono">assets/images/profile-photo.jpg</code> or upload directly from the Super Admin CMS portal.
-                  </p>
+                  {!cmsProfile?.profilePhotoUrl && (
+                    <p className="mt-4 text-xs text-slate-500 dark:text-slate-400 max-w-xs leading-relaxed">
+                      Add your real photograph at <code className="font-mono">assets/images/profile-photo.jpg</code> or upload directly from the Super Admin CMS portal.
+                    </p>
+                  )}
                 </div>
               </div>
             </div>

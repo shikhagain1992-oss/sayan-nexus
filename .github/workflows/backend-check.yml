@@ -5,6 +5,7 @@ on:
     branches: ["main"]
     paths:
       - "server.ts"
+      - "server/**"
       - "src/utils/**"
       - "firestore.rules"
       - "package.json"

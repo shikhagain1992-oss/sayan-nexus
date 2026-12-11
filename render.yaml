@@ -6,8 +6,8 @@ services:
     name: sayan-nexus-api
     runtime: node
     plan: free
-    buildCommand: npm install -g bun && bun install --frozen-lockfile
-    startCommand: NODE_ENV=production BACKEND_ONLY=true bun run start
+    buildCommand: (command -v bun >/dev/null 2>&1 || npm install -g bun) && bun install --frozen-lockfile
+    startCommand: NODE_ENV=production BACKEND_ONLY=true bun run start:bun
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
@@ -15,7 +15,7 @@ services:
       - key: BACKEND_ONLY
         value: "true"
       - key: ALLOWED_ORIGINS
-        value: https://shikhagain1992-oss.github.io
+        sync: false
       - key: GEMINI_API_KEY
         sync: false
       - key: WHATSAPP_VERIFY_TOKEN

@@ -11,10 +11,8 @@ import {
   isPrivateOrReservedIp,
   isSafePublicUrl,
   parseAllowedOrigins,
-  parseWhatsAppWebhookEvents,
-  verifyMetaWebhookSignature,
-  verifyWhatsAppSubscription,
 } from './src/utils/whatsappWebhook.ts';
+import { createWhatsAppWebhookRouter } from './server/whatsappWebhookRouter.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -211,6 +209,15 @@ async function startServer() {
     })
   );
 
+  // Return clean JSON error on malformed JSON payloads (never leak HTML stack traces)
+  app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
+    if (err instanceof SyntaxError && 'status' in err && (err as { status?: number }).status === 400) {
+      res.status(400).json({ error: 'Invalid JSON request body.' });
+      return;
+    }
+    next(err);
+  });
+
   // -------------------------------------------------------------------------
   // Health Check (For Separate Backend Hosting Monitors)
   // -------------------------------------------------------------------------
@@ -225,56 +232,16 @@ async function startServer() {
 
   // -------------------------------------------------------------------------
   // WhatsApp Business Cloud API Webhook (Spark-Compatible Express Endpoint)
+  // GET  /api/webhooks/whatsapp        -> Meta hub.challenge verification
+  // POST /api/webhooks/whatsapp        -> X-Hub-Signature-256 + messages/statuses
+  // GET  /api/webhooks/whatsapp/events -> Authenticated owner event log
   // -------------------------------------------------------------------------
-  app.get('/api/webhooks/whatsapp', (req, res) => {
-    const result = verifyWhatsAppSubscription({
-      mode: typeof req.query['hub.mode'] === 'string' ? req.query['hub.mode'] : undefined,
-      token: typeof req.query['hub.verify_token'] === 'string' ? req.query['hub.verify_token'] : undefined,
-      challenge: typeof req.query['hub.challenge'] === 'string' ? req.query['hub.challenge'] : undefined,
-      expectedToken: process.env.WHATSAPP_VERIFY_TOKEN,
-    });
-
-    if (!result.ok) {
-      res.status(result.status).json({ error: result.error });
-      return;
-    }
-
-    res.status(200).type('text/plain').send(result.challenge);
-  });
-
-  app.post('/api/webhooks/whatsapp', (req: RawBodyRequest, res) => {
-    const signatureCheck = verifyMetaWebhookSignature({
-      rawBody: req.rawBody,
-      signatureHeader:
-        typeof req.headers['x-hub-signature-256'] === 'string'
-          ? req.headers['x-hub-signature-256']
-          : undefined,
-      appSecret: process.env.WHATSAPP_APP_SECRET,
-    });
-
-    if (!signatureCheck.ok) {
-      res.status(signatureCheck.status).json({ error: signatureCheck.error });
-      return;
-    }
-
-    const summary = parseWhatsAppWebhookEvents(req.body);
-    if (!summary.validObject) {
-      res.status(400).json({ error: 'Unsupported webhook payload object.' });
-      return;
-    }
-
-    if (summary.messagesReceived > 0 || summary.statusesReceived > 0) {
-      console.info(
-        `[WhatsApp Webhook] Processed ${summary.messagesReceived} message(s), ${summary.statusesReceived} status update(s).`
-      );
-    }
-
-    res.status(200).json({
-      received: true,
-      messagesReceived: summary.messagesReceived,
-      statusesReceived: summary.statusesReceived,
-    });
-  });
+  app.use(
+    '/api/webhooks/whatsapp',
+    createWhatsAppWebhookRouter({
+      requirePortalAuth,
+    })
+  );
 
   // -------------------------------------------------------------------------
   // Dynamic SEO Endpoints: sitemap.xml & robots.txt
@@ -343,13 +310,18 @@ async function startServer() {
         mode: 'Requires Google Workspace OAuth Client configuration',
       },
       whatsapp: {
-        connected: hasWhatsAppApi && hasWhatsAppWebhook,
+        connected: hasWhatsAppWebhook || hasWhatsAppApi,
+        webhookConfigured: hasWhatsAppWebhook,
+        outboundConfigured: hasWhatsAppApi,
+        webhookRoute: '/api/webhooks/whatsapp',
         mode:
           hasWhatsAppApi && hasWhatsAppWebhook
             ? 'Cloud API & Signed Webhook Ready'
             : hasWhatsAppWebhook
-              ? 'Webhook Ready — Add WHATSAPP_ACCESS_TOKEN & PHONE_NUMBER_ID for outbound'
-              : 'Requires WHATSAPP_VERIFY_TOKEN, WHATSAPP_APP_SECRET & Cloud API credentials',
+              ? 'Signed Webhook Active (Outbound API optional)'
+              : hasWhatsAppApi
+                ? 'Outbound Cloud API Active — Add WHATSAPP_VERIFY_TOKEN & WHATSAPP_APP_SECRET for webhook'
+                : 'Requires WHATSAPP_VERIFY_TOKEN & WHATSAPP_APP_SECRET on server',
       },
       googleAnalytics: {
         connected: hasGA,
