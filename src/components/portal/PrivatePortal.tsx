@@ -27,6 +27,8 @@ import {
 } from 'lucide-react';
 import { useNexus } from '../../context/NexusContext';
 import { fetchNexusApi } from '../../lib/apiClient';
+import { trackPageView } from '../../lib/analytics';
+import { buildVirtualPagePath } from '../../utils/analyticsLogic';
 import { BrandLogo } from '../common/BrandLogo';
 import { OverviewModule } from './OverviewModule';
 import { DocumentVaultModule } from './DocumentVaultModule';
@@ -95,6 +97,11 @@ export function PrivatePortal({ onBackToPortfolio }: PrivatePortalProps) {
   const [section, setSection] = useState<PortalSection>('overview');
   const [allAppsOpen, setAllAppsOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+
+  useEffect(() => {
+    const label = NAV_ITEMS.find((i) => i.id === section)?.label || section;
+    trackPageView(buildVirtualPagePath('portal', section), `SAYAN NEXUS — ${label}`);
+  }, [section]);
 
   // Global & AI-Powered Search Modal (Cmd+K / Ctrl+K)
   const [searchOpen, setSearchOpen] = useState(false);

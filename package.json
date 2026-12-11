@@ -13,7 +13,7 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "lint:rules": "eslint firestore.rules",
-    "test": "tsx --test src/utils/nexusLogic.test.ts src/utils/whatsappWebhook.test.ts"
+    "test": "tsx --test src/utils/nexusLogic.test.ts src/utils/whatsappWebhook.test.ts src/utils/analyticsLogic.test.ts"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",

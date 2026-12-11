@@ -4,6 +4,8 @@ import { NexusProvider, useNexus } from './context/NexusContext';
 import { PublicPortfolio } from './components/portfolio/PublicPortfolio';
 import { AuthPortalGate } from './components/auth/AuthPortalGate';
 import { PrivatePortal } from './components/portal/PrivatePortal';
+import { bootstrapGoogleAnalytics, trackEvent, trackPageView } from './lib/analytics';
+import { buildVirtualPagePath } from './utils/analyticsLogic';
 
 function isPortalHash(hash: string): boolean {
   const clean = hash.replace(/^#\/?/, '').toLowerCase();
@@ -12,6 +14,7 @@ function isPortalHash(hash: string): boolean {
 
 function NexusRouter() {
   const { authReady, user, isAuthorized } = useNexus();
+  const [gaReady, setGaReady] = useState(false);
   const [view, setView] = useState<'portfolio' | 'portal'>(() => {
     if (typeof window !== 'undefined' && isPortalHash(window.location.hash)) {
       return 'portal';
@@ -20,19 +23,41 @@ function NexusRouter() {
   });
 
   useEffect(() => {
+    let active = true;
+    bootstrapGoogleAnalytics().then((id) => {
+      if (active && id) setGaReady(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
     const onHash = () => {
       if (isPortalHash(window.location.hash)) {
         setView('portal');
+      } else if (gaReady) {
+        trackPageView(buildVirtualPagePath('portfolio', window.location.hash));
       }
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
-  }, []);
+  }, [gaReady]);
+
+  useEffect(() => {
+    if (!gaReady) return;
+    if (view === 'portfolio') {
+      trackPageView(buildVirtualPagePath('portfolio', window.location.hash));
+    } else if (authReady && (!user || !isAuthorized)) {
+      trackPageView(buildVirtualPagePath('portal_login'), 'SAYAN NEXUS — Portal Login');
+    }
+  }, [gaReady, view, authReady, user, isAuthorized]);
 
   const openPortal = () => {
     setView('portal');
     window.history.replaceState(null, '', '#portal');
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    trackEvent('portal_open');
   };
 
   const backToPortfolio = () => {

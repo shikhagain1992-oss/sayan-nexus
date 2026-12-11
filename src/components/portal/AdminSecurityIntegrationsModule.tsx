@@ -17,6 +17,7 @@ import {
 import { deleteDoc, doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { fetchNexusApi, getApiBaseUrl } from '../../lib/apiClient';
+import { getActiveGaMeasurementId } from '../../lib/analytics';
 import { useNexus } from '../../context/NexusContext';
 import { generateSafeDocId } from '../../utils/nexusLogic';
 import type { CurrencyCode, LanguageCode, RegistrationRequest, UserRole } from '../../types/nexus';
@@ -118,9 +119,14 @@ export function AdminSecurityIntegrationsModule({ mode }: AdminSecurityIntegrati
   const [prefTimeout, setPrefTimeout] = useState(preferences?.sessionTimeoutMins || 60);
   const [prefSavedMsg, setPrefSavedMsg] = useState('');
 
+  const [backendOffline, setBackendOffline] = useState(false);
+  const [integrationNotice, setIntegrationNotice] = useState('');
+
   const fetchIntegrations = async () => {
     setLoadingInt(true);
     setWaWebhookError('');
+    setBackendOffline(false);
+    setIntegrationNotice('');
     try {
       const [resp, waResp] = await Promise.all([
         fetchNexusApi<IntegrationsStatusResponse>('/api/integrations/status', {
@@ -131,16 +137,32 @@ export function AdminSecurityIntegrationsModule({ mode }: AdminSecurityIntegrati
         }),
       ]);
 
+      const clientGaId = getActiveGaMeasurementId();
+      const apiBase = getApiBaseUrl();
       if (resp.ok && resp.data) {
-        setIntegrations(resp.data);
+        const merged = { ...resp.data };
+        if (!merged.googleAnalytics?.connected && clientGaId) {
+          merged.googleAnalytics = {
+            connected: true,
+            mode: `Active in browser (${clientGaId})`,
+          };
+        }
+        setIntegrations(merged);
       } else if (resp.backendUnavailable) {
+        setBackendOffline(true);
+        setIntegrationNotice(
+          apiBase
+            ? `Unable to reach backend at ${apiBase}. If using Render Free tier, wait 20–30 seconds for the server to wake up, then click Check Status.`
+            : 'Express backend is not connected on this static GitHub Pages build. Add VITE_API_BASE_URL in GitHub Repo → Settings → Actions → Variables and re-run deploy.'
+        );
         setIntegrations({
           firebase: { connected: true, mode: 'Cloud Firestore & Auth Active (Spark Plan)' },
-          backendApi: {
-            connected: false,
-            mode: 'Static GitHub Pages build — set VITE_API_BASE_URL to connect Express backend',
-          },
+          googleAnalytics: clientGaId
+            ? { connected: true, mode: `Active in browser (${clientGaId})` }
+            : { connected: false, mode: 'Set VITE_GA_MEASUREMENT_ID in GitHub Actions or GA_MEASUREMENT_ID on Render' },
         });
+      } else {
+        setIntegrationNotice(resp.error || 'Could not load server integration status.');
       }
 
       if (waResp.ok && waResp.data) {
@@ -353,31 +375,52 @@ export function AdminSecurityIntegrationsModule({ mode }: AdminSecurityIntegrati
           </button>
         </div>
 
+        {integrationNotice && (
+          <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 text-xs text-amber-800 dark:text-amber-200 leading-relaxed">
+            {integrationNotice}
+          </div>
+        )}
+
         <div className="grid md:grid-cols-2 gap-4">
-          {items.map((item) => (
-            <div
-              key={item.key}
-              className="p-5 rounded-2xl bg-white dark:bg-[#0D1528] border border-slate-200 dark:border-slate-800 flex items-start justify-between gap-4"
-            >
-              <div className="flex items-start gap-3">
-                <Plug className="w-5 h-5 text-[#0071E3] shrink-0 mt-0.5" />
-                <div>
-                  <h2 className="text-sm font-semibold text-[#0B1324] dark:text-white">{item.name}</h2>
-                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{item.info?.mode}</p>
-                </div>
-              </div>
-              <span
-                className={`inline-flex items-center gap-1 text-xs font-medium shrink-0 ${
-                  item.info?.connected
-                    ? 'text-emerald-600 dark:text-emerald-400'
-                    : 'text-slate-500 dark:text-slate-400'
-                }`}
+          {items.map((item) => {
+            const isUnavailable = backendOffline && !item.info;
+            const connected = Boolean(item.info?.connected);
+            const description =
+              item.info?.mode ||
+              (isUnavailable ? 'Waiting for Express backend connection' : 'Not configured on server');
+            const badgeText = connected
+              ? 'Connected'
+              : isUnavailable
+                ? 'Backend Offline'
+                : 'Not Configured';
+
+            return (
+              <div
+                key={item.key}
+                className="p-5 rounded-2xl bg-white dark:bg-[#0D1528] border border-slate-200 dark:border-slate-800 flex items-start justify-between gap-4"
               >
-                {item.info?.connected ? <CheckCircle2 className="w-4 h-4" /> : <XCircle className="w-4 h-4" />}
-                <span>{item.info?.connected ? 'Connected' : 'Not Configured'}</span>
-              </span>
-            </div>
-          ))}
+                <div className="flex items-start gap-3">
+                  <Plug className="w-5 h-5 text-[#0071E3] shrink-0 mt-0.5" />
+                  <div>
+                    <h2 className="text-sm font-semibold text-[#0B1324] dark:text-white">{item.name}</h2>
+                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{description}</p>
+                  </div>
+                </div>
+                <span
+                  className={`inline-flex items-center gap-1 text-xs font-medium shrink-0 ${
+                    connected
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : isUnavailable
+                        ? 'text-amber-600 dark:text-amber-400'
+                        : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  {connected ? <CheckCircle2 className="w-4 h-4" /> : <XCircle className="w-4 h-4" />}
+                  <span>{badgeText}</span>
+                </span>
+              </div>
+            );
+          })}
         </div>
 
         {/* Live WhatsApp Business Cloud API Webhook Monitor (Express Backend — Spark Compatible) */}

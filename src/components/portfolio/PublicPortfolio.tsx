@@ -21,6 +21,7 @@ import DOMPurify from 'dompurify';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { fetchNexusApi, resolvePublicAssetUrl } from '../../lib/apiClient';
+import { trackEvent } from '../../lib/analytics';
 import { useNexus } from '../../context/NexusContext';
 import { BrandLogo, ProfilePhotoFrame } from '../common/BrandLogo';
 import { ProjectDetailModal } from './ProjectDetailModal';
@@ -276,6 +277,7 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
         createdAt: serverTimestamp(),
       });
       setContactState('sent');
+      trackEvent('contact_form_submit');
       setContactName('');
       setContactEmail('');
       setContactSubject('');
@@ -303,6 +305,7 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
         createdAt: serverTimestamp(),
       });
       setNewsletterStatus('saved');
+      trackEvent('newsletter_subscribe');
       setNewsletterEmail('');
     } catch {
       setNewsletterStatus('error');
@@ -482,7 +485,10 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
                   </a>
                   <button
                     type="button"
-                    onClick={() => setResumeOpen(true)}
+                    onClick={() => {
+                      setResumeOpen(true);
+                      trackEvent('resume_preview_open');
+                    }}
                     className="inline-flex items-center gap-2 px-5 py-3 rounded-lg border border-slate-300 dark:border-slate-700 text-sm font-medium text-[#0B1324] dark:text-white hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors whitespace-nowrap"
                   >
                     <FileText className="w-4 h-4" />
@@ -654,7 +660,13 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
                     <div className="mt-5 pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
                       <button
                         type="button"
-                        onClick={() => setSelectedProject(project)}
+                        onClick={() => {
+                          setSelectedProject(project);
+                          trackEvent('project_case_study_open', {
+                            project_id: project.id,
+                            project_name: project.name,
+                          });
+                        }}
                         className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0071E3] dark:text-[#0A84FF] hover:underline whitespace-nowrap"
                       >
                         <span>View Case Study</span>

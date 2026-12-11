@@ -13,6 +13,7 @@ import {
   parseAllowedOrigins,
 } from './src/utils/whatsappWebhook.ts';
 import { createWhatsAppWebhookRouter } from './server/whatsappWebhookRouter.ts';
+import { normalizeGaMeasurementId } from './src/utils/analyticsLogic.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -117,13 +118,16 @@ async function verifyFirebaseIdToken(
 }
 
 async function requirePortalAuth(req: RawBodyRequest, res: Response, next: NextFunction) {
-  const authHeader = req.headers.authorization || '';
-  if (!authHeader.startsWith('Bearer ')) {
+  const rawAuthHeader =
+    (typeof req.headers['x-nexus-auth'] === 'string' ? req.headers['x-nexus-auth'] : '') ||
+    req.headers.authorization ||
+    '';
+  if (!rawAuthHeader.startsWith('Bearer ')) {
     res.status(401).json({ error: 'Authentication required. Sign in to the SAYAN NEXUS portal.' });
     return;
   }
 
-  const token = authHeader.slice('Bearer '.length).trim();
+  const token = rawAuthHeader.slice('Bearer '.length).trim();
   if (!token) {
     res.status(401).json({ error: 'Missing Firebase Bearer token.' });
     return;
@@ -188,7 +192,7 @@ async function startServer() {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Nexus-Auth');
       res.setHeader('Access-Control-Max-Age', '600');
     }
 
@@ -227,6 +231,16 @@ async function startServer() {
       service: 'sayan-nexus-backend',
       environment: isProd ? 'production' : 'development',
       timestamp: new Date().toISOString(),
+    });
+  });
+
+  // Public non-secret client configuration (validated GA4 Measurement ID only)
+  app.get('/api/config/public', (_req, res) => {
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.json({
+      gaMeasurementId: normalizeGaMeasurementId(
+        process.env.GA_MEASUREMENT_ID || process.env.VITE_GA_MEASUREMENT_ID
+      ),
     });
   });
 
@@ -289,7 +303,10 @@ async function startServer() {
     const hasGithubToken = Boolean(process.env.GITHUB_TOKEN);
     const hasWhatsAppApi = Boolean(process.env.WHATSAPP_ACCESS_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID);
     const hasWhatsAppWebhook = Boolean(process.env.WHATSAPP_VERIFY_TOKEN && process.env.WHATSAPP_APP_SECRET);
-    const hasGA = Boolean(process.env.GA_MEASUREMENT_ID);
+    const gaMeasurementId = normalizeGaMeasurementId(
+      process.env.GA_MEASUREMENT_ID || process.env.VITE_GA_MEASUREMENT_ID
+    );
+    const hasGA = Boolean(gaMeasurementId);
     const hasGSC = Boolean(process.env.GSC_SITE_URL);
 
     res.json({
@@ -325,7 +342,7 @@ async function startServer() {
       },
       googleAnalytics: {
         connected: hasGA,
-        mode: hasGA ? `Tracking ${process.env.GA_MEASUREMENT_ID}` : 'Requires GA_MEASUREMENT_ID',
+        mode: hasGA ? `Tracking ${gaMeasurementId}` : 'Requires GA_MEASUREMENT_ID or VITE_GA_MEASUREMENT_ID',
       },
       searchConsole: {
         connected: hasGSC,

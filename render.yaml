@@ -15,22 +15,11 @@ services:
       - key: BACKEND_ONLY
         value: "true"
       - key: ALLOWED_ORIGINS
-        sync: false
-      - key: GEMINI_API_KEY
-        sync: false
+        value: https://shikhagain1992-oss.github.io
       - key: WHATSAPP_VERIFY_TOKEN
         sync: false
       - key: WHATSAPP_APP_SECRET
         sync: false
-      - key: WHATSAPP_ACCESS_TOKEN
-        sync: false
-      - key: WHATSAPP_PHONE_NUMBER_ID
-        sync: false
-      - key: CLOUDINARY_CLOUD_NAME
-        sync: false
-      - key: CLOUDINARY_API_KEY
-        sync: false
-      - key: CLOUDINARY_API_SECRET
-        sync: false
-      - key: GITHUB_TOKEN
-        sync: false
+      # Optional secrets — add anytime later under Render Dashboard -> Service -> Environment:
+      # WHATSAPP_ACCESS_TOKEN, WHATSAPP_PHONE_NUMBER_ID, GEMINI_API_KEY,
+      # CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET, GITHUB_TOKEN

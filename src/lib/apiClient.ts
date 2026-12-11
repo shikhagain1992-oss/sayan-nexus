@@ -31,7 +31,7 @@ export function resolvePublicAssetUrl(relativePath: string): string {
 
 /**
  * Builds request headers for Express backend calls, attaching the signed-in Firebase ID token
- * as an Authorization Bearer header when available.
+ * via X-Nexus-Auth so Google Cloud Run / AI Studio proxies do not intercept Authorization headers.
  */
 export async function buildApiHeaders(includeJsonContentType = true): Promise<Record<string, string>> {
   const headers: Record<string, string> = {};
@@ -43,7 +43,7 @@ export async function buildApiHeaders(includeJsonContentType = true): Promise<Re
     try {
       const token = await currentUser.getIdToken();
       if (token) {
-        headers.Authorization = `Bearer ${token}`;
+        headers['X-Nexus-Auth'] = `Bearer ${token}`;
       }
     } catch {
       // Proceed without token; protected server endpoints will respond with 401
@@ -67,7 +67,7 @@ export async function fetchNexusApi<T = Record<string, unknown>>(
   const method = options.method ?? 'GET';
   const headers = await buildApiHeaders(options.body !== undefined);
 
-  if (options.requireAuth && !headers.Authorization) {
+  if (options.requireAuth && !headers['X-Nexus-Auth']) {
     return {
       ok: false,
       status: 401,
