@@ -76,7 +76,7 @@ export function ProjectDetailModal({ project, onClose }: ProjectDetailModalProps
             <h3 className="text-sm font-semibold text-[#0B1324] dark:text-white mb-2">
               Technologies Used
             </h3>
-            <p className="text-sm text-slate-600 dark:text-slate-300 font-mono">
+            <p className="text-sm text-neutral-600 dark:text-neutral-300">
               {project.technologies.join(' · ')}
             </p>
           </div>

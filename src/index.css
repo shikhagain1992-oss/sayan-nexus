@@ -3,8 +3,8 @@
 
 @layer base {
   :root {
-    --font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-    --font-sans: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-display: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-sans: 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
     --accent-primary: #0071E3;
     --accent-hover: #005BB5;
@@ -18,6 +18,7 @@
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
+    font-feature-settings: "cv02" 1, "cv03" 1, "cv04" 1, "lnum" 1;
   }
 
   h1, h2, h3, h4, h5, h6 {
@@ -30,8 +31,47 @@
   }
 }
 
+/* Clean modern geometric numerals (never monospace slashed zeros) */
+.font-num {
+  font-family: var(--font-display);
+  font-variant-numeric: lining-nums tabular-nums;
+  font-feature-settings: "lnum" 1, "tnum" 1;
+}
+
 .tabular-nums {
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+@keyframes editorialReveal {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+    filter: blur(7px);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    filter: blur(0);
+  }
+}
+
+@keyframes editorialStageReveal {
+  0% {
+    opacity: 0;
+    transform: scale(1.045);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-editorial-reveal {
+  animation: editorialReveal 0.48s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-stage-reveal {
+  animation: editorialStageReveal 0.58s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {

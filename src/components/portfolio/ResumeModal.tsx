@@ -84,7 +84,7 @@ export function ResumeModal({ open, onClose }: ResumeModalProps) {
                 <div key={idx}>
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <h4 className="font-semibold text-base">{exp.role}</h4>
-                    <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                    <span className="text-xs font-num text-neutral-500 dark:text-neutral-400">
                       {exp.period}
                     </span>
                   </div>

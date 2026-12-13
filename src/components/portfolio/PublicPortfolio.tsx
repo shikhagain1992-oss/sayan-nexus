@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   ArrowRight,
+  ArrowUpRight,
   Sun,
   Moon,
   Menu,
@@ -35,8 +36,12 @@ import {
   ROADMAP_GOALS,
   SKILLS_GROUPS,
 } from '../../data/portfolioData';
-import { generateSafeDocId } from '../../utils/nexusLogic';
+import { generateSafeDocId, sanitizeExternalUrl } from '../../utils/nexusLogic';
 import type { PortfolioProject } from '../../types/nexus';
+
+import heroArchitectureImg from '../../assets/images/hero_studio_architecture_1797135506522.jpg';
+import heroCraftImg from '../../assets/images/hero_systems_craft_1797135506006.jpg';
+import heroWorkspaceImg from '../../assets/images/hero_minimal_workspace_1797135509862.jpg';
 
 interface GitHubData {
   profile: {
@@ -67,11 +72,78 @@ interface GitHubData {
   }[];
 }
 
-const TYPING_ROLES = [
-  'Full-Stack Developer',
-  'Firebase Security Architect',
-  'Cloud Business Systems Builder',
-  'Applied AI & Web Engineer',
+interface HeroChapter {
+  id: string;
+  labelEn: string;
+  labelBn: string;
+  titleEn: string;
+  titleBn: string;
+  bodyEn: string;
+  bodyBn: string;
+  captionEn: string;
+  captionBn: string;
+  visual: string;
+  useRealPortraitIfAvailable?: boolean;
+}
+
+const HERO_CHAPTERS: HeroChapter[] = [
+  {
+    id: 'overview',
+    labelEn: 'Overview',
+    labelBn: 'পরিচিতি',
+    titleEn: 'Building refined web platforms and cloud business systems.',
+    titleBn: 'আধুনিক ওয়েব প্ল্যাটফর্ম এবং সুরক্ষিত ক্লাউড বিজনেস সিস্টেম নির্মাণ।',
+    bodyEn:
+      'I am Sayan Gain — a full-stack developer designing calm, dependable web applications, Firebase architectures, and business software under SAYAN NEXUS.',
+    bodyBn:
+      'আমি সায়ন গাইন — একজন ফুল-স্ট্যাক ডেভেলপার। SAYAN NEXUS-এর অধীনে আমি আধুনিক ইন্টারফেস, সুরক্ষিত Firebase আর্কিটেকচার এবং কার্যকরী সফটওয়্যার তৈরি করি।',
+    captionEn: 'Sayan Gain · Independent Studio',
+    captionBn: 'সায়ন গাইন · ইন্ডিপেন্ডেন্ট স্টুডিও',
+    visual: heroArchitectureImg,
+    useRealPortraitIfAvailable: true,
+  },
+  {
+    id: 'systems',
+    labelEn: 'Systems',
+    labelBn: 'সিস্টেম',
+    titleEn: 'Cloud architecture engineered for clarity and speed.',
+    titleBn: 'স্বচ্ছতা ও গতির জন্য নির্মিত নির্ভরযোগ্য ক্লাউড আর্কিটেকচার।',
+    bodyEn:
+      'From real-time communication suites and double-entry retail accounting to server-secured AI workflows, every layer is built to stay fast and maintainable.',
+    bodyBn:
+      'রিয়েল-টাইম মেসেজিং, ডাবল-এন্ট্রি অ্যাকাউন্টিং এবং সার্ভার-সিকিউরড এআই ওয়ার্কফ্লো—প্রতিটি সিস্টেম দ্রুত এবং সহজলভ্যভাবে তৈরি।',
+    captionEn: 'Systems & Infrastructure',
+    captionBn: 'সিস্টেম ও ইনফ্রাস্ট্রাকচার',
+    visual: heroCraftImg,
+  },
+  {
+    id: 'craft',
+    labelEn: 'Craft',
+    labelBn: 'ডিজাইন',
+    titleEn: 'Quiet minimalism that feels effortless on every screen.',
+    titleBn: 'প্রতিটি স্ক্রিনে সাবলীল ও পরিচ্ছন্ন মিনিমাল ডিজাইন।',
+    bodyEn:
+      'Clean typography, generous breathing room, and tactile motion crafted to perform seamlessly across desktop workstations and everyday mobile phones.',
+    bodyBn:
+      'সুন্দর টাইপোগ্রাফি, পরিমিত স্পেস এবং স্মুথ অ্যানিমেশন—যা ডেস্কটপ এবং মোবাইল উভয় ডিভাইসেই দারুণ অভিজ্ঞতা দেয়।',
+    captionEn: 'Interface & Motion Craft',
+    captionBn: 'ইন্টারফেস ও মোশন ক্রাফট',
+    visual: heroWorkspaceImg,
+  },
+  {
+    id: 'security',
+    labelEn: 'Security',
+    labelBn: 'নিরাপত্তা',
+    titleEn: 'Zero-trust discipline from database rules to user interface.',
+    titleBn: 'ডেটাবেস রুলস থেকে ইন্টারফেস পর্যন্ত সম্পূর্ণ নিরাপত্তা।',
+    bodyEn:
+      'Role-based access control, verified backend tokens, sanitized inputs, and encrypted backups protect real client workflows without slowing teams down.',
+    bodyBn:
+      'রোল-বেসড অ্যাক্সেস কন্ট্রোল, ভেরিফায়েড টোকেন এবং এনক্রিপ্টেড ব্যাকআপ আপনার বিজনেস ডেটাকে সবসময় সুরক্ষিত রাখে।',
+    captionEn: 'Zero-Trust Cloud Security',
+    captionBn: 'জিরো-ট্রাস্ট ক্লাউড সিকিউরিটি',
+    visual: heroArchitectureImg,
+  },
 ];
 
 interface PublicPortfolioProps {
@@ -87,62 +159,68 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
   const [resumeOpen, setResumeOpen] = useState(false);
   const [activeSkillTab, setActiveSkillTab] = useState(0);
   const [projectFilter, setProjectFilter] = useState<string>('All');
+  const [activeChapterIdx, setActiveChapterIdx] = useState(0);
 
-  // Typing animation respecting prefers-reduced-motion
-  const [roleIdx, setRoleIdx] = useState(0);
-  const [typedText, setTypedText] = useState(TYPING_ROLES[0]);
+  // Subtle top scroll-progress hairline driven by passive scroll + rAF (zero external hook deps)
+  const [scrollProgress, setScrollProgress] = useState(0);
   useEffect(() => {
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReduced) {
-      setTypedText(TYPING_ROLES[0]);
-      return;
-    }
-
-    let charIdx = 0;
-    let deleting = false;
-    let currentRole = roleIdx;
-    let timer: number;
-
-    const step = () => {
-      const target = TYPING_ROLES[currentRole];
-      if (!deleting) {
-        charIdx += 1;
-        setTypedText(target.slice(0, charIdx));
-        if (charIdx >= target.length) {
-          deleting = true;
-          timer = window.setTimeout(step, 1800);
-          return;
-        }
-        timer = window.setTimeout(step, 55);
-      } else {
-        charIdx -= 1;
-        setTypedText(target.slice(0, Math.max(0, charIdx)));
-        if (charIdx <= 0) {
-          deleting = false;
-          currentRole = (currentRole + 1) % TYPING_ROLES.length;
-          setRoleIdx(currentRole);
-          timer = window.setTimeout(step, 300);
-          return;
-        }
-        timer = window.setTimeout(step, 30);
+    let rafId = 0;
+    const updateProgress = () => {
+      const scrollTop = window.scrollY || document.documentElement.scrollTop || 0;
+      const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+      const next = docHeight > 0 ? Math.min(1, Math.max(0, scrollTop / docHeight)) : 0;
+      setScrollProgress(next);
+      rafId = 0;
+    };
+    const onScroll = () => {
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(updateProgress);
       }
     };
-
-    timer = window.setTimeout(step, 1400);
-    return () => window.clearTimeout(timer);
+    updateProgress();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
   }, []);
 
-  // Subtle mouse spotlight on hero (desktop non-reduced-motion only)
-  const heroRef = useRef<HTMLElement | null>(null);
-  const [pointerPos, setPointerPos] = useState({ x: 50, y: 35 });
-  const handleHeroMove = (e: React.MouseEvent<HTMLElement>) => {
-    if (!heroRef.current) return;
-    const rect = heroRef.current.getBoundingClientRect();
-    const x = ((e.clientX - rect.left) / rect.width) * 100;
-    const y = ((e.clientY - rect.top) / rect.height) * 100;
-    setPointerPos({ x, y });
+  // Check whether Sayan's real profile photo is available for the hero stage
+  const customPhotoSrc =
+    sanitizeExternalUrl(cmsProfile?.profilePhotoUrl) || resolvePublicAssetUrl('assets/images/profile-photo.jpg');
+  const [realPortraitReady, setRealPortraitReady] = useState(false);
+  useEffect(() => {
+    let mounted = true;
+    if (!customPhotoSrc) {
+      setRealPortraitReady(false);
+      return;
+    }
+    const probe = new Image();
+    probe.referrerPolicy = 'no-referrer';
+    probe.onload = () => {
+      if (mounted) setRealPortraitReady(true);
+    };
+    probe.onerror = () => {
+      if (mounted) setRealPortraitReady(false);
+    };
+    probe.src = customPhotoSrc;
+    return () => {
+      mounted = false;
+    };
+  }, [customPhotoSrc]);
+
+  // Tactile smooth pointer parallax on right-side studio visual (compositor-only transform)
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const [stageOffset, setStageOffset] = useState({ x: 0, y: 0 });
+  const handleStageMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!stageRef.current) return;
+    const rect = stageRef.current.getBoundingClientRect();
+    const normX = (e.clientX - rect.left) / rect.width - 0.5;
+    const normY = (e.clientY - rect.top) / rect.height - 0.5;
+    setStageOffset({ x: normX * -12, y: normY * -12 });
+  };
+  const handleStageMouseLeave = () => {
+    setStageOffset({ x: 0, y: 0 });
   };
 
   // Real GitHub Activity fetcher (no fabricated numbers)
@@ -168,7 +246,6 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
         return;
       }
 
-      // On static GitHub Pages without VITE_API_BASE_URL, query GitHub's public REST API directly
       if (apiResp.backendUnavailable) {
         const ghHeaders = { Accept: 'application/vnd.github+json' };
         const [profileRes, reposRes, eventsRes] = await Promise.all([
@@ -318,29 +395,61 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
       ? PORTFOLIO_PROJECTS
       : PORTFOLIO_PROJECTS.filter((p) => p.category === projectFilter);
 
+  const activeChapter = HERO_CHAPTERS[activeChapterIdx] || HERO_CHAPTERS[0];
+  const heroHeadline =
+    activeChapterIdx === 0 && language === 'en' && cmsProfile?.heroTitle
+      ? cmsProfile.heroTitle
+      : language === 'bn'
+        ? activeChapter.titleBn
+        : activeChapter.titleEn;
+  const heroLead =
+    activeChapterIdx === 0 && language === 'en' && cmsProfile?.heroSubtitle
+      ? cmsProfile.heroSubtitle
+      : language === 'bn'
+        ? activeChapter.bodyBn
+        : activeChapter.bodyEn;
+  const activeStageImage =
+    activeChapter.useRealPortraitIfAvailable && realPortraitReady && customPhotoSrc
+      ? customPhotoSrc
+      : activeChapter.visual;
+
   return (
-    <div className="min-h-screen bg-[#F5F5F7] dark:bg-[#090D16] text-neutral-900 dark:text-neutral-100 transition-colors">
-      {/* 3-Zone Top Bar Contract (strictly Brand — 5 single-line links — 1 primary CTA) */}
-      <header className="sticky top-0 z-40 bg-white/90 dark:bg-[#090D16]/90 backdrop-blur-md border-b border-black/[0.06] dark:border-white/[0.08] no-print">
+    <div className="min-h-screen bg-[#F6F5F2] dark:bg-[#090B0F] text-[#111318] dark:text-[#F4F5F7] transition-colors">
+      {/* Subtle editorial scroll progress hairline */}
+      <div
+        aria-hidden="true"
+        style={{ transform: `scaleX(${scrollProgress})` }}
+        className="fixed top-0 left-0 right-0 h-[2px] z-50 origin-left bg-[#0071E3] dark:bg-[#0A84FF] transition-transform duration-75 ease-out no-print pointer-events-none"
+      />
+
+      {/* 3-Zone Top Bar Contract (Brand — 5 single-line links — 1 primary CTA) */}
+      <header className="sticky top-0 z-40 bg-[#F6F5F2]/90 dark:bg-[#090B0F]/90 backdrop-blur-md border-b border-black/[0.06] dark:border-white/[0.08] no-print">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
-          <a href="#home" aria-label="SAYAN NEXUS Home" className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] rounded-lg">
+          <a
+            href="#home"
+            aria-label="SAYAN NEXUS Home"
+            className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] rounded-lg"
+          >
             <BrandLogo />
           </a>
 
-          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600 dark:text-slate-300">
-            <a href="#about" className="hover:text-[#0B1324] dark:hover:text-white transition-colors whitespace-nowrap shrink-0">
+          <nav
+            aria-label="Primary navigation"
+            className="hidden md:flex items-center gap-8 text-sm font-medium text-neutral-600 dark:text-neutral-300"
+          >
+            <a href="#about" className="hover:text-[#111318] dark:hover:text-white transition-colors whitespace-nowrap shrink-0">
               About
             </a>
-            <a href="#projects" className="hover:text-[#0B1324] dark:hover:text-white transition-colors whitespace-nowrap shrink-0">
+            <a href="#projects" className="hover:text-[#111318] dark:hover:text-white transition-colors whitespace-nowrap shrink-0">
               Projects
             </a>
-            <a href="#experience" className="hover:text-[#0B1324] dark:hover:text-white transition-colors whitespace-nowrap shrink-0">
+            <a href="#experience" className="hover:text-[#111318] dark:hover:text-white transition-colors whitespace-nowrap shrink-0">
               Experience
             </a>
-            <a href="#blog" className="hover:text-[#0B1324] dark:hover:text-white transition-colors whitespace-nowrap shrink-0">
+            <a href="#blog" className="hover:text-[#111318] dark:hover:text-white transition-colors whitespace-nowrap shrink-0">
               Articles
             </a>
-            <a href="#contact" className="hover:text-[#0B1324] dark:hover:text-white transition-colors whitespace-nowrap shrink-0">
+            <a href="#contact" className="hover:text-[#111318] dark:hover:text-white transition-colors whitespace-nowrap shrink-0">
               Contact
             </a>
           </nav>
@@ -349,7 +458,7 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
             <button
               type="button"
               onClick={onOpenPortal}
-              className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-xl bg-[#0071E3] dark:bg-[#0A84FF] text-white text-xs sm:text-sm font-medium hover:bg-[#005BB5] dark:hover:bg-[#3B9BFF] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] focus-visible:ring-offset-2"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#111318] dark:bg-white text-white dark:text-[#111318] text-xs sm:text-sm font-medium hover:opacity-90 transition-opacity whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3] focus-visible:ring-offset-2"
             >
               <LogIn className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               <span>{user && isAuthorized ? 'Open Portal' : copy.openPortal}</span>
@@ -359,7 +468,7 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
               onClick={() => setMobileMenuOpen((v) => !v)}
               aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
               aria-expanded={mobileMenuOpen}
-              className="md:hidden p-2 rounded-xl text-neutral-700 dark:text-neutral-200 hover:bg-black/[0.05] dark:hover:bg-white/[0.08]"
+              className="md:hidden p-2 rounded-lg text-neutral-700 dark:text-neutral-200 hover:bg-black/[0.05] dark:hover:bg-white/[0.08]"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -369,7 +478,7 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
         {mobileMenuOpen && (
           <nav
             aria-label="Mobile navigation"
-            className="md:hidden border-t border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#111827] px-4 py-3 flex flex-col gap-1"
+            className="md:hidden border-t border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#11141C] px-4 py-3 flex flex-col gap-1"
           >
             {[
               ['#about', 'About'],
@@ -384,7 +493,7 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
                 key={href}
                 href={href}
                 onClick={() => setMobileMenuOpen(false)}
-                className="px-3 py-2.5 rounded-xl text-sm font-medium text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                className="px-3 py-2.5 rounded-lg text-sm font-medium text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800"
               >
                 {label}
               </a>
@@ -395,7 +504,7 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
                 setMobileMenuOpen(false);
                 onOpenPortal();
               }}
-              className="mt-1 inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-[#0071E3] text-white text-sm font-medium"
+              className="mt-1 inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg bg-[#111318] dark:bg-white text-white dark:text-[#111318] text-sm font-medium"
             >
               <LogIn className="w-4 h-4" />
               <span>{user && isAuthorized ? 'Open Portal' : copy.openPortal}</span>
@@ -405,34 +514,53 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
       </header>
 
       <main>
-        {/* 1. HOME / INTERACTIVE DEVELOPER DASHBOARD HERO */}
+        {/* 1. EDITORIAL ANIMATED SPLIT-SCREEN HERO */}
         <section
           id="home"
-          ref={heroRef}
-          onMouseMove={handleHeroMove}
-          className="relative overflow-hidden border-b border-slate-200/80 dark:border-slate-800/80"
-          style={{
-            backgroundImage:
-              theme === 'dark'
-                ? `radial-gradient(600px circle at ${pointerPos.x}% ${pointerPos.y}%, rgba(10, 132, 255, 0.10), transparent 65%)`
-                : `radial-gradient(600px circle at ${pointerPos.x}% ${pointerPos.y}%, rgba(0, 113, 227, 0.06), transparent 65%)`,
-          }}
+          className="relative overflow-hidden border-b border-black/[0.07] dark:border-white/[0.08]"
         >
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-16 lg:pt-16 lg:pb-20">
-            {/* Utility Toolbar inside Hero (Theme & Bilingual Switch) */}
-            <div className="flex flex-wrap items-center justify-between gap-4 pb-8">
-              <p className="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400">
-                {copy.heroKicker}
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-16 lg:pt-12 lg:pb-24">
+            {/* Clean Utility Bar inside Hero (Static Role Label + Chapter Selector + Language/Theme Controls) */}
+            <div className="flex flex-wrap items-center justify-between gap-4 pb-8 lg:pb-12">
+              <p className="text-sm font-medium text-neutral-500 dark:text-neutral-400">
+                Sayan Gain · {copy.heroKicker}
               </p>
-              <div className="flex items-center gap-2">
-                <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-200/70 dark:bg-slate-800/90">
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div
+                  role="tablist"
+                  aria-label="Hero showcase chapters"
+                  className="inline-flex items-center p-1 rounded-lg bg-black/[0.04] dark:bg-white/[0.06]"
+                >
+                  {HERO_CHAPTERS.map((chapter, idx) => {
+                    const active = activeChapterIdx === idx;
+                    return (
+                      <button
+                        key={chapter.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setActiveChapterIdx(idx)}
+                        className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                          active
+                            ? 'bg-[#111318] dark:bg-white text-white dark:text-[#111318]'
+                            : 'text-neutral-600 dark:text-neutral-400 hover:text-[#111318] dark:hover:text-white'
+                        }`}
+                      >
+                        {language === 'bn' ? chapter.labelBn : chapter.labelEn}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="inline-flex items-center p-1 rounded-lg bg-black/[0.04] dark:bg-white/[0.06]">
                   <button
                     type="button"
                     onClick={() => setLanguage('en')}
                     className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                       language === 'en'
-                        ? 'bg-white dark:bg-[#0D1528] text-[#0B1324] dark:text-white shadow-xs'
-                        : 'text-slate-600 dark:text-slate-400'
+                        ? 'bg-white dark:bg-[#191E29] text-[#111318] dark:text-white shadow-xs'
+                        : 'text-neutral-600 dark:text-neutral-400'
                     }`}
                   >
                     English
@@ -442,18 +570,19 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
                     onClick={() => setLanguage('bn')}
                     className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                       language === 'bn'
-                        ? 'bg-white dark:bg-[#0D1528] text-[#0B1324] dark:text-white shadow-xs'
-                        : 'text-slate-600 dark:text-slate-400'
+                        ? 'bg-white dark:bg-[#191E29] text-[#111318] dark:text-white shadow-xs'
+                        : 'text-neutral-600 dark:text-neutral-400'
                     }`}
                   >
                     বাংলা
                   </button>
                 </div>
+
                 <button
                   type="button"
                   onClick={toggleTheme}
                   aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1528] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-black/[0.09] dark:border-white/[0.12] bg-white/80 dark:bg-[#131722] text-xs font-medium text-neutral-700 dark:text-neutral-200 hover:bg-white dark:hover:bg-[#1A202E] transition-colors whitespace-nowrap"
                 >
                   {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
                   <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
@@ -461,130 +590,187 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
               </div>
             </div>
 
-            {/* Split-Screen Hero */}
-            <div className="grid lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
-              <div className="lg:col-span-7 flex flex-col justify-center">
-                <p className="text-sm font-mono text-[#0071E3] dark:text-[#0A84FF] mb-3 min-h-[20px]">
-                  {typedText}
-                  <span className="inline-block w-0.5 h-4 bg-[#0071E3] dark:bg-[#0A84FF] ml-1 align-middle" aria-hidden="true" />
-                </p>
-                <h1 className="text-4xl sm:text-5xl lg:text-[3.25rem] font-bold tracking-tight leading-[1.1] text-[#0B1324] dark:text-white">
-                  {cmsProfile?.heroTitle || copy.heroTitle}
-                </h1>
-                <p className="mt-5 text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl">
-                  {cmsProfile?.heroSubtitle || copy.heroSubtitle}
-                </p>
-
-                <div className="mt-8 flex flex-wrap items-center gap-3">
-                  <a
-                    href="#projects"
-                    className="inline-flex items-center gap-2 px-5 py-3 rounded-lg bg-[#0B1324] dark:bg-white text-white dark:text-[#0B1324] text-sm font-semibold hover:opacity-90 transition-opacity whitespace-nowrap"
-                  >
-                    <span>{copy.exploreProjects}</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setResumeOpen(true);
-                      trackEvent('resume_preview_open');
-                    }}
-                    className="inline-flex items-center gap-2 px-5 py-3 rounded-lg border border-slate-300 dark:border-slate-700 text-sm font-medium text-[#0B1324] dark:text-white hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors whitespace-nowrap"
-                  >
-                    <FileText className="w-4 h-4" />
-                    <span>Resume / CV</span>
-                  </button>
-                  <a
-                    href="#contact"
-                    className="px-4 py-3 text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-[#0071E3] dark:hover:text-[#0A84FF] transition-colors whitespace-nowrap"
-                  >
-                    {copy.contactMe}
-                  </a>
-                </div>
-              </div>
-
-              {/* Right Column: Prominent Real Circular Profile Frame */}
-              <div className="lg:col-span-5 flex">
-                <div className="w-full rounded-2xl bg-white dark:bg-[#0D1528] border border-slate-200 dark:border-slate-800 p-8 flex flex-col items-center justify-center text-center">
-                  <ProfilePhotoFrame photoUrl={cmsProfile?.profilePhotoUrl} size="lg" />
-                  <h2 className="mt-6 text-2xl font-bold tracking-tight text-[#0B1324] dark:text-white">
-                    Sayan Gain
-                  </h2>
-                  <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-                    Full-Stack Developer · Founder, SAYAN NEXUS
-                  </p>
-                  {!cmsProfile?.profilePhotoUrl && (
-                    <p className="mt-4 text-xs text-slate-500 dark:text-slate-400 max-w-xs leading-relaxed">
-                      Add your real photograph at <code className="font-mono">assets/images/profile-photo.jpg</code> or upload directly from the Super Admin CMS portal.
+            {/* Split-Screen Editorial Canvas */}
+            <div className="grid lg:grid-cols-12 gap-10 lg:gap-14 items-stretch">
+              <div className="lg:col-span-7 flex flex-col justify-between py-2">
+                <div>
+                  <div key={`${activeChapter.id}-${language}`} className="animate-editorial-reveal">
+                    <h1 className="text-4xl sm:text-5xl lg:text-[3.75rem] font-medium tracking-[-0.03em] leading-[1.06] text-[#111318] dark:text-white max-w-2xl">
+                      {heroHeadline}
+                    </h1>
+                    <p className="mt-6 text-base sm:text-[17px] text-neutral-600 dark:text-neutral-300 leading-relaxed max-w-xl">
+                      {heroLead}
                     </p>
-                  )}
+                  </div>
+
+                  <div className="mt-9 flex flex-wrap items-center gap-3.5">
+                    <a
+                      href="#projects"
+                      className="inline-flex items-center gap-2 px-6 py-3 rounded-lg bg-[#111318] dark:bg-white text-white dark:text-[#111318] text-sm font-medium hover:opacity-90 transition-opacity whitespace-nowrap"
+                    >
+                      <span>{copy.exploreProjects}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setResumeOpen(true);
+                        trackEvent('resume_preview_open');
+                      }}
+                      className="inline-flex items-center gap-2 px-5 py-3 rounded-lg border border-black/[0.14] dark:border-white/[0.16] text-sm font-medium text-[#111318] dark:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap"
+                    >
+                      <FileText className="w-4 h-4" />
+                      <span>Resume / CV</span>
+                    </button>
+                    <a
+                      href="#contact"
+                      className="px-3 py-3 text-sm font-medium text-neutral-600 dark:text-neutral-300 hover:text-[#0071E3] dark:hover:text-[#0A84FF] transition-colors whitespace-nowrap"
+                    >
+                      {copy.contactMe}
+                    </a>
+                  </div>
+                </div>
+
+                {/* Clean Editorial Numeric Strip (Normal modern Outfit numbers — zero monospace) */}
+                <div className="mt-14 pt-8 border-t border-black/[0.08] dark:border-white/[0.09] grid grid-cols-2 sm:grid-cols-4 gap-6">
+                  <div>
+                    <p className="text-3xl sm:text-4xl font-medium tracking-tight font-num text-[#111318] dark:text-white">
+                      {PORTFOLIO_PROJECTS.length}
+                    </p>
+                    <p className="mt-1.5 text-xs text-neutral-500 dark:text-neutral-400">
+                      Featured Systems
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-3xl sm:text-4xl font-medium tracking-tight font-num text-[#111318] dark:text-white">
+                      {publicBlogs.length}
+                    </p>
+                    <p className="mt-1.5 text-xs text-neutral-500 dark:text-neutral-400">
+                      Published Articles
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-3xl sm:text-4xl font-medium tracking-tight font-num text-[#111318] dark:text-white">
+                      {ghData ? ghData.profile.publicRepos : '—'}
+                    </p>
+                    <p className="mt-1.5 text-xs text-neutral-500 dark:text-neutral-400">
+                      GitHub Public Repos
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-3xl sm:text-4xl font-medium tracking-tight font-num text-[#111318] dark:text-white">
+                      4+
+                    </p>
+                    <p className="mt-1.5 text-xs text-neutral-500 dark:text-neutral-400">
+                      Years Engineering
+                    </p>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            {/* Full-Width 4-Column Live Platform Strip (100% Real Data) */}
-            <div className="mt-12 pt-8 border-t border-slate-200 dark:border-slate-800 grid grid-cols-2 lg:grid-cols-4 gap-6">
-              <div>
-                <p className="text-xs text-slate-500 dark:text-slate-400">Featured Portfolio Systems</p>
-                <p className="mt-1 text-2xl font-bold font-mono tabular-nums text-[#0B1324] dark:text-white">
-                  {PORTFOLIO_PROJECTS.length}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-slate-500 dark:text-slate-400">Published Articles (Live DB)</p>
-                <p className="mt-1 text-2xl font-bold font-mono tabular-nums text-[#0B1324] dark:text-white">
-                  {publicBlogs.length}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-slate-500 dark:text-slate-400">GitHub Public Repos</p>
-                <p className="mt-1 text-2xl font-bold font-mono tabular-nums text-[#0B1324] dark:text-white">
-                  {ghData ? ghData.profile.publicRepos : 'Connect Below'}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-slate-500 dark:text-slate-400">Private Management Portal</p>
-                <p className="mt-1 text-base font-semibold text-[#0071E3] dark:text-[#0A84FF]">
-                  Firebase Zero-Trust RBAC
-                </p>
+              {/* Right Column: Full-Height Animated Studio Showcase Stage */}
+              <div
+                ref={stageRef}
+                onMouseMove={handleStageMouseMove}
+                onMouseLeave={handleStageMouseLeave}
+                className="lg:col-span-5 flex"
+              >
+                <div className="relative w-full min-h-[400px] sm:min-h-[480px] lg:min-h-[540px] rounded-2xl overflow-hidden bg-[#EAE7E1] dark:bg-[#131722] border border-black/[0.07] dark:border-white/[0.08]">
+                  <div
+                    key={activeStageImage}
+                    className="absolute -inset-3 animate-stage-reveal"
+                  >
+                    <img
+                      src={activeStageImage}
+                      alt={language === 'bn' ? activeChapter.captionBn : activeChapter.captionEn}
+                      referrerPolicy="no-referrer"
+                      style={{
+                        transform: `translate3d(${stageOffset.x}px, ${stageOffset.y}px, 0)`,
+                      }}
+                      className={`w-full h-full object-cover transition-transform duration-300 ease-out ${
+                        activeChapter.useRealPortraitIfAvailable && realPortraitReady
+                          ? 'object-[22%_top]'
+                          : 'object-center'
+                      }`}
+                    />
+                  </div>
+
+                  {/* Measured Contrast Scrim for Studio Caption */}
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent pointer-events-none" />
+
+                  <div className="absolute bottom-0 inset-x-0 p-6 sm:p-7 flex items-end justify-between gap-4">
+                    <div>
+                      <p className="text-xs font-medium text-white/75">
+                        {language === 'bn' ? activeChapter.captionBn : activeChapter.captionEn}
+                      </p>
+                      <p className="mt-1 text-xl font-medium tracking-tight text-white" style={{ fontFamily: 'var(--font-display)' }}>
+                        Sayan Gain
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {HERO_CHAPTERS.map((ch, idx) => (
+                        <button
+                          key={ch.id}
+                          type="button"
+                          onClick={() => setActiveChapterIdx(idx)}
+                          aria-label={`View ${ch.labelEn}`}
+                          className={`h-1.5 rounded-full transition-all duration-300 ${
+                            activeChapterIdx === idx
+                              ? 'w-6 bg-white'
+                              : 'w-1.5 bg-white/40 hover:bg-white/70'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
         </section>
 
         {/* 2. ABOUT ME */}
-        <section id="about" className="py-20 border-b border-slate-200/80 dark:border-slate-800/80">
+        <section id="about" className="py-20 lg:py-24 border-b border-black/[0.07] dark:border-white/[0.08]">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid lg:grid-cols-12 gap-12 items-center">
-            <div className="lg:col-span-4 flex justify-center lg:justify-start">
+            <div className="lg:col-span-4 flex flex-col items-center lg:items-start">
               <ProfilePhotoFrame photoUrl={cmsProfile?.profilePhotoUrl} size="md" showUploadHint={false} />
+              <div className="mt-5 text-center lg:text-left">
+                <p className="text-lg font-medium text-[#111318] dark:text-white" style={{ fontFamily: 'var(--font-display)' }}>
+                  Sayan Gain
+                </p>
+                <p className="text-sm text-neutral-500 dark:text-neutral-400">
+                  Founder · SAYAN NEXUS
+                </p>
+              </div>
             </div>
-            <div className="lg:col-span-8 space-y-4">
+
+            <div className="lg:col-span-8 space-y-5">
               <p className="text-xs font-medium text-[#0071E3] dark:text-[#0A84FF]">About Me</p>
-              <h2 className="text-3xl font-bold tracking-tight text-[#0B1324] dark:text-white">
+              <h2 className="text-3xl sm:text-4xl font-medium tracking-[-0.025em] text-[#111318] dark:text-white">
                 {copy.aboutHeading}
               </h2>
-              <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed max-w-3xl">
+              <p className="text-base text-neutral-600 dark:text-neutral-300 leading-relaxed max-w-3xl">
                 {language === 'bn'
                   ? cmsProfile?.aboutBioBn || copy.aboutBody
                   : cmsProfile?.aboutBioEn || copy.aboutBody}
               </p>
-              <div className="pt-4 grid sm:grid-cols-3 gap-6 border-t border-slate-200 dark:border-slate-800">
+              <div className="pt-6 grid sm:grid-cols-3 gap-6 border-t border-black/[0.08] dark:border-white/[0.08]">
                 <div>
-                  <p className="text-sm font-semibold text-[#0B1324] dark:text-white">Architecture First</p>
-                  <p className="mt-1 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                    Normalized databases, hardened security rules, and modular ES TypeScript codebases.
+                  <p className="text-sm font-semibold text-[#111318] dark:text-white">Architecture First</p>
+                  <p className="mt-1.5 text-sm text-neutral-600 dark:text-neutral-400 leading-relaxed">
+                    Normalized databases, hardened security rules, and modular TypeScript codebases.
                   </p>
                 </div>
                 <div>
-                  <p className="text-sm font-semibold text-[#0B1324] dark:text-white">Mobile Performance</p>
-                  <p className="mt-1 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                    Touch-friendly controls, compositor-only animations, and lean bundles for everyday phones.
+                  <p className="text-sm font-semibold text-[#111318] dark:text-white">Mobile Performance</p>
+                  <p className="mt-1.5 text-sm text-neutral-600 dark:text-neutral-400 leading-relaxed">
+                    Touch-friendly controls, smooth compositor motion, and lean bundles for everyday phones.
                   </p>
                 </div>
                 <div>
-                  <p className="text-sm font-semibold text-[#0B1324] dark:text-white">Honest Engineering</p>
-                  <p className="mt-1 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                    Real cloud integrations, verified authentication, and transparent live metrics.
+                  <p className="text-sm font-semibold text-[#111318] dark:text-white">Honest Engineering</p>
+                  <p className="mt-1.5 text-sm text-neutral-600 dark:text-neutral-400 leading-relaxed">
+                    Real cloud integrations, verified authentication, and transparent live data.
                   </p>
                 </div>
               </div>
@@ -592,18 +778,18 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
           </div>
         </section>
 
-        {/* 3. FEATURED PROJECTS (Netflix-Inspired Interactive Showcase) */}
-        <section id="projects" className="py-20 border-b border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#080F20]">
+        {/* 3. FEATURED PROJECTS (Curated Editorial Bento Showcase) */}
+        <section id="projects" className="py-20 lg:py-24 border-b border-black/[0.07] dark:border-white/[0.08] bg-white dark:bg-[#0D1017]">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
               <div>
-                <p className="text-xs font-medium text-[#0071E3] dark:text-[#0A84FF]">Featured Work</p>
-                <h2 className="mt-2 text-3xl sm:text-4xl font-bold tracking-tight text-[#0B1324] dark:text-white">
-                  Selected Projects & Products
+                <p className="text-xs font-medium text-[#0071E3] dark:text-[#0A84FF]">Selected Work</p>
+                <h2 className="mt-2 text-3xl sm:text-4xl font-medium tracking-[-0.025em] text-[#111318] dark:text-white">
+                  Projects &amp; Products
                 </h2>
               </div>
 
-              <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-[#0D1528] border border-slate-200 dark:border-slate-800">
+              <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#F4F3EF] dark:bg-[#141822] border border-black/[0.06] dark:border-white/[0.08]">
                 {categories.map((cat) => (
                   <button
                     key={cat}
@@ -611,8 +797,8 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
                     onClick={() => setProjectFilter(cat)}
                     className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                       projectFilter === cat
-                        ? 'bg-white dark:bg-[#0A84FF] text-[#0B1324] dark:text-white shadow-xs'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-[#0B1324] dark:hover:text-white'
+                        ? 'bg-[#111318] dark:bg-white text-white dark:text-[#111318]'
+                        : 'text-neutral-600 dark:text-neutral-400 hover:text-[#111318] dark:hover:text-white'
                     }`}
                   >
                     {cat}
@@ -622,84 +808,93 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
             </div>
 
             <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {filteredProjects.map((project) => (
-                <article
-                  key={project.id}
-                  className="group rounded-2xl bg-[#F8FAFC] dark:bg-[#0D1528] border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col transition-transform duration-200 hover:-translate-y-1"
-                >
-                  <div className="aspect-video w-full bg-[#060B18] overflow-hidden relative">
-                    {project.image ? (
-                      <img
-                        src={project.image}
-                        alt={project.name}
-                        referrerPolicy="no-referrer"
-                        loading="lazy"
-                        className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-[#0B1324] via-[#132548] to-[#060B18] p-6 text-center">
-                        <Layers className="w-8 h-8 text-[#0A84FF] mb-2" />
-                        <span className="text-xs font-mono text-slate-300">R&amp;D Incubator Track</span>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="p-6 flex-1 flex flex-col">
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {project.category} · {project.status}
-                    </p>
-                    <h3 className="mt-1.5 text-xl font-bold tracking-tight text-[#0B1324] dark:text-white">
-                      {project.name}
-                    </h3>
-                    <p className="mt-2 text-sm text-slate-600 dark:text-slate-300 leading-relaxed flex-1">
-                      {project.tagline}
-                    </p>
-                    <p className="mt-4 text-xs font-mono text-slate-500 dark:text-slate-400 truncate">
-                      {project.technologies.slice(0, 4).join(' · ')}
-                    </p>
-                    <div className="mt-5 pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedProject(project);
-                          trackEvent('project_case_study_open', {
-                            project_id: project.id,
-                            project_name: project.name,
-                          });
-                        }}
-                        className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0071E3] dark:text-[#0A84FF] hover:underline whitespace-nowrap"
-                      >
-                        <span>View Case Study</span>
-                        <ArrowRight className="w-4 h-4" />
-                      </button>
-                      <a
-                        href={project.githubUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label={`Open ${project.name} on GitHub`}
-                        className="p-2 rounded-lg text-slate-500 hover:text-[#0B1324] dark:hover:text-white hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-colors"
-                      >
-                        <Github className="w-4 h-4" />
-                      </a>
+              {filteredProjects.map((project, index) => {
+                const isLeadFeature = projectFilter === 'All' && index === 0;
+                return (
+                  <article
+                    key={project.id}
+                    className={`group rounded-2xl bg-[#F6F5F2] dark:bg-[#121620] border border-black/[0.07] dark:border-white/[0.08] overflow-hidden flex flex-col transition-transform duration-300 hover:-translate-y-1 ${
+                      isLeadFeature ? 'lg:col-span-2' : ''
+                    }`}
+                  >
+                    <div
+                      className={`${
+                        isLeadFeature ? 'aspect-[16/9] lg:aspect-[21/10]' : 'aspect-[16/10]'
+                      } w-full bg-[#111318] overflow-hidden relative`}
+                    >
+                      {project.image ? (
+                        <img
+                          src={project.image}
+                          alt={project.name}
+                          referrerPolicy="no-referrer"
+                          loading="lazy"
+                          className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-[#141923] via-[#1C2434] to-[#0E1118] p-6 text-center">
+                          <Layers className="w-8 h-8 text-[#0A84FF] mb-2" />
+                          <span className="text-xs font-medium text-neutral-300">Upcoming Research Track</span>
+                        </div>
+                      )}
                     </div>
-                  </div>
-                </article>
-              ))}
+
+                    <div className="p-6 sm:p-7 flex-1 flex flex-col">
+                      <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                        {project.category} · {project.status}
+                      </p>
+                      <h3 className="mt-2 text-xl sm:text-2xl font-medium tracking-[-0.02em] text-[#111318] dark:text-white">
+                        {project.name}
+                      </h3>
+                      <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed flex-1">
+                        {project.tagline}
+                      </p>
+                      <p className="mt-4 text-xs text-neutral-500 dark:text-neutral-400 truncate">
+                        {project.technologies.slice(0, 4).join(' · ')}
+                      </p>
+                      <div className="mt-5 pt-4 border-t border-black/[0.07] dark:border-white/[0.08] flex items-center justify-between gap-3">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedProject(project);
+                            trackEvent('project_case_study_open', {
+                              project_id: project.id,
+                              project_name: project.name,
+                            });
+                          }}
+                          className="inline-flex items-center gap-1.5 text-sm font-medium text-[#111318] dark:text-white hover:text-[#0071E3] dark:hover:text-[#0A84FF] transition-colors whitespace-nowrap"
+                        >
+                          <span>View Case Study</span>
+                          <ArrowUpRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                        </button>
+                        <a
+                          href={project.githubUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`Open ${project.name} on GitHub`}
+                          className="p-2 rounded-lg text-neutral-500 hover:text-[#111318] dark:hover:text-white hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition-colors"
+                        >
+                          <Github className="w-4 h-4" />
+                        </a>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           </div>
         </section>
 
         {/* 4. SKILLS & TECHNOLOGIES */}
-        <section id="skills" className="py-20 border-b border-slate-200/80 dark:border-slate-800/80">
+        <section id="skills" className="py-20 lg:py-24 border-b border-black/[0.07] dark:border-white/[0.08]">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
               <div>
                 <p className="text-xs font-medium text-[#0071E3] dark:text-[#0A84FF]">Technical Stack</p>
-                <h2 className="mt-2 text-3xl font-bold tracking-tight text-[#0B1324] dark:text-white">
+                <h2 className="mt-2 text-3xl sm:text-4xl font-medium tracking-[-0.025em] text-[#111318] dark:text-white">
                   Skills &amp; Engineering Depth
                 </h2>
               </div>
-              <div className="flex flex-wrap gap-1 p-1 rounded-lg bg-slate-200/60 dark:bg-[#0D1528] border border-slate-200 dark:border-slate-800">
+              <div className="flex flex-wrap gap-1 p-1 rounded-lg bg-black/[0.04] dark:bg-[#141822] border border-black/[0.06] dark:border-white/[0.08]">
                 {SKILLS_GROUPS.map((group, idx) => (
                   <button
                     key={group.category}
@@ -707,8 +902,8 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
                     onClick={() => setActiveSkillTab(idx)}
                     className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                       activeSkillTab === idx
-                        ? 'bg-white dark:bg-[#0A84FF] text-[#0B1324] dark:text-white shadow-xs'
-                        : 'text-slate-600 dark:text-slate-400'
+                        ? 'bg-[#111318] dark:bg-white text-white dark:text-[#111318]'
+                        : 'text-neutral-600 dark:text-neutral-400 hover:text-[#111318] dark:hover:text-white'
                     }`}
                   >
                     {group.category}
@@ -721,19 +916,19 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
               {SKILLS_GROUPS[activeSkillTab].items.map((skill) => (
                 <div
                   key={skill.name}
-                  className="p-5 rounded-xl bg-white dark:bg-[#0D1528] border border-slate-200 dark:border-slate-800"
+                  className="p-6 rounded-2xl bg-white dark:bg-[#121620] border border-black/[0.07] dark:border-white/[0.08]"
                 >
-                  <div className="flex items-center justify-between gap-4 mb-2.5">
-                    <span className="text-sm font-medium text-[#0B1324] dark:text-white">
+                  <div className="flex items-center justify-between gap-4 mb-3">
+                    <span className="text-sm font-medium text-[#111318] dark:text-white">
                       {skill.name}
                     </span>
-                    <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                    <span className="text-sm font-medium font-num text-neutral-500 dark:text-neutral-400">
                       {skill.level}%
                     </span>
                   </div>
-                  <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                  <div className="h-1.5 rounded-full bg-black/[0.06] dark:bg-white/[0.08] overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-[#0071E3] dark:bg-[#0A84FF] transition-all duration-500"
+                      className="h-full rounded-full bg-[#111318] dark:bg-[#0A84FF] transition-all duration-500 ease-out"
                       style={{ width: `${skill.level}%` }}
                     />
                   </div>
@@ -744,28 +939,28 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
         </section>
 
         {/* 5. EXPERIENCE, EDUCATION, CERTIFICATIONS & ROADMAP */}
-        <section id="experience" className="py-20 border-b border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#080F20]">
+        <section id="experience" className="py-20 lg:py-24 border-b border-black/[0.07] dark:border-white/[0.08] bg-white dark:bg-[#0D1017]">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-16">
             <div className="grid lg:grid-cols-12 gap-10">
               <div className="lg:col-span-4">
                 <p className="text-xs font-medium text-[#0071E3] dark:text-[#0A84FF]">Experience</p>
-                <h2 className="mt-2 text-3xl font-bold tracking-tight text-[#0B1324] dark:text-white">
+                <h2 className="mt-2 text-3xl sm:text-4xl font-medium tracking-[-0.025em] text-[#111318] dark:text-white">
                   Engineering Journey
                 </h2>
-                <p className="mt-3 text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                <p className="mt-3 text-sm text-neutral-600 dark:text-neutral-400 leading-relaxed">
                   Delivering full-stack web software, cloud infrastructure, and private business automation platforms.
                 </p>
               </div>
               <div className="lg:col-span-8 space-y-8">
                 {EXPERIENCE_TIMELINE.map((exp, idx) => (
-                  <div key={idx} className="pb-8 border-b border-slate-200 dark:border-slate-800 last:border-none last:pb-0">
-                    <p className="text-xs font-mono text-slate-500 dark:text-slate-400">{exp.period}</p>
-                    <h3 className="mt-1 text-xl font-bold text-[#0B1324] dark:text-white">{exp.role}</h3>
+                  <div key={idx} className="pb-8 border-b border-black/[0.08] dark:border-white/[0.08] last:border-none last:pb-0">
+                    <p className="text-xs font-medium font-num text-neutral-500 dark:text-neutral-400">{exp.period}</p>
+                    <h3 className="mt-1.5 text-xl font-medium tracking-tight text-[#111318] dark:text-white">{exp.role}</h3>
                     <p className="text-sm font-medium text-[#0071E3] dark:text-[#0A84FF] mt-0.5">{exp.organization}</p>
-                    <p className="mt-3 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">{exp.summary}</p>
+                    <p className="mt-3 text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">{exp.summary}</p>
                     <ul className="mt-4 space-y-2">
                       {exp.highlights.map((h, i) => (
-                        <li key={i} className="flex items-start gap-2.5 text-sm text-slate-600 dark:text-slate-300">
+                        <li key={i} className="flex items-start gap-2.5 text-sm text-neutral-600 dark:text-neutral-300">
                           <CheckCircle2 className="w-4 h-4 text-[#0071E3] dark:text-[#0A84FF] shrink-0 mt-0.5" />
                           <span>{h}</span>
                         </li>
@@ -776,17 +971,17 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
               </div>
             </div>
 
-            <div id="education" className="grid lg:grid-cols-2 gap-10 pt-12 border-t border-slate-200 dark:border-slate-800">
+            <div id="education" className="grid lg:grid-cols-2 gap-10 pt-12 border-t border-black/[0.08] dark:border-white/[0.08]">
               <div>
                 <p className="text-xs font-medium text-[#0071E3] dark:text-[#0A84FF]">Education &amp; Learning</p>
-                <h3 className="mt-2 text-2xl font-bold text-[#0B1324] dark:text-white">Academic &amp; Technical Foundation</h3>
+                <h3 className="mt-2 text-2xl font-medium tracking-tight text-[#111318] dark:text-white">Academic &amp; Technical Foundation</h3>
                 <div className="mt-6 space-y-6">
                   {EDUCATION_JOURNEY.map((item, idx) => (
-                    <div key={idx} className="pb-5 border-b border-slate-200 dark:border-slate-800 last:border-none">
-                      <p className="text-xs font-mono text-slate-500 dark:text-slate-400">{item.period}</p>
-                      <h4 className="mt-1 text-base font-semibold text-[#0B1324] dark:text-white">{item.title}</h4>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{item.institution}</p>
-                      <p className="mt-2 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">{item.detail}</p>
+                    <div key={idx} className="pb-5 border-b border-black/[0.08] dark:border-white/[0.08] last:border-none">
+                      <p className="text-xs font-medium font-num text-neutral-500 dark:text-neutral-400">{item.period}</p>
+                      <h4 className="mt-1 text-base font-medium text-[#111318] dark:text-white">{item.title}</h4>
+                      <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">{item.institution}</p>
+                      <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">{item.detail}</p>
                     </div>
                   ))}
                 </div>
@@ -794,15 +989,15 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
 
               <div>
                 <p className="text-xs font-medium text-[#0071E3] dark:text-[#0A84FF]">Achievements &amp; Certifications</p>
-                <h3 className="mt-2 text-2xl font-bold text-[#0B1324] dark:text-white">Specializations &amp; Credentials</h3>
+                <h3 className="mt-2 text-2xl font-medium tracking-tight text-[#111318] dark:text-white">Specializations &amp; Credentials</h3>
                 <div className="mt-6 space-y-6">
                   {CERTIFICATIONS_LIST.map((cert, idx) => (
-                    <div key={idx} className="pb-5 border-b border-slate-200 dark:border-slate-800 last:border-none">
-                      <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                    <div key={idx} className="pb-5 border-b border-black/[0.08] dark:border-white/[0.08] last:border-none">
+                      <p className="text-xs font-medium font-num text-neutral-500 dark:text-neutral-400">
                         {cert.issuer} · {cert.year}
                       </p>
-                      <h4 className="mt-1 text-base font-semibold text-[#0B1324] dark:text-white">{cert.title}</h4>
-                      <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">{cert.detail}</p>
+                      <h4 className="mt-1 text-base font-medium text-[#111318] dark:text-white">{cert.title}</h4>
+                      <p className="mt-1.5 text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">{cert.detail}</p>
                     </div>
                   ))}
                 </div>
@@ -810,19 +1005,19 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
             </div>
 
             {/* Goals & Roadmap */}
-            <div id="roadmap" className="pt-12 border-t border-slate-200 dark:border-slate-800">
+            <div id="roadmap" className="pt-12 border-t border-black/[0.08] dark:border-white/[0.08]">
               <p className="text-xs font-medium text-[#0071E3] dark:text-[#0A84FF]">Vision &amp; Roadmap</p>
-              <h3 className="mt-2 text-2xl font-bold text-[#0B1324] dark:text-white">Engineering Goals</h3>
+              <h3 className="mt-2 text-2xl font-medium tracking-tight text-[#111318] dark:text-white">Engineering Goals</h3>
               <div className="mt-6 grid md:grid-cols-3 gap-6">
                 {ROADMAP_GOALS.map((goal) => (
                   <div
                     key={goal.phase}
-                    className="p-6 rounded-xl bg-[#F8FAFC] dark:bg-[#0D1528] border border-slate-200 dark:border-slate-800"
+                    className="p-6 rounded-2xl bg-[#F6F5F2] dark:bg-[#121620] border border-black/[0.07] dark:border-white/[0.08]"
                   >
-                    <p className="text-xs font-mono text-[#0071E3] dark:text-[#0A84FF]">{goal.phase}</p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{goal.horizon}</p>
-                    <h4 className="mt-3 text-base font-bold text-[#0B1324] dark:text-white">{goal.title}</h4>
-                    <p className="mt-2 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                    <p className="text-xs font-medium font-num text-[#0071E3] dark:text-[#0A84FF]">{goal.phase}</p>
+                    <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1">{goal.horizon}</p>
+                    <h4 className="mt-3 text-base font-medium text-[#111318] dark:text-white">{goal.title}</h4>
+                    <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
                       {goal.description}
                     </p>
                   </div>
@@ -833,12 +1028,12 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
         </section>
 
         {/* 6. LIVE GITHUB ACTIVITY (100% Real API — Zero Fake Stats) */}
-        <section id="github" className="py-20 border-b border-slate-200/80 dark:border-slate-800/80">
+        <section id="github" className="py-20 lg:py-24 border-b border-black/[0.07] dark:border-white/[0.08]">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-8">
               <div>
                 <p className="text-xs font-medium text-[#0071E3] dark:text-[#0A84FF]">Open Source &amp; Activity</p>
-                <h2 className="mt-2 text-3xl font-bold tracking-tight text-[#0B1324] dark:text-white">
+                <h2 className="mt-2 text-3xl sm:text-4xl font-medium tracking-[-0.025em] text-[#111318] dark:text-white">
                   Live GitHub Activity
                 </h2>
               </div>
@@ -858,13 +1053,13 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
                   type="text"
                   value={ghUsername}
                   onChange={(e) => setGhUsername(e.target.value)}
-                  placeholder="Enter GitHub username (e.g. sayan-gain)"
-                  className="flex-1 md:w-64 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0D1528] text-sm text-[#0B1324] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0071E3]"
+                  placeholder="Enter GitHub username"
+                  className="flex-1 md:w-64 px-3.5 py-2.5 rounded-lg border border-black/[0.12] dark:border-white/[0.14] bg-white dark:bg-[#121620] text-sm text-[#111318] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#0071E3]"
                 />
                 <button
                   type="submit"
                   disabled={ghLoading || !ghUsername.trim()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0B1324] dark:bg-[#0A84FF] text-white text-sm font-medium disabled:opacity-50 whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#111318] dark:bg-white text-white dark:text-[#111318] text-sm font-medium disabled:opacity-50 whitespace-nowrap"
                 >
                   <RefreshCw className={`w-4 h-4 ${ghLoading ? 'animate-spin' : ''}`} />
                   <span>Load Live</span>
@@ -879,32 +1074,32 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
             )}
 
             {!ghData && !ghError && (
-              <div className="p-8 rounded-2xl bg-white dark:bg-[#0D1528] border border-slate-200 dark:border-slate-800 text-center">
-                <Github className="w-8 h-8 mx-auto text-slate-400 mb-3" />
-                <h3 className="text-base font-semibold text-[#0B1324] dark:text-white">
+              <div className="p-8 rounded-2xl bg-white dark:bg-[#121620] border border-black/[0.07] dark:border-white/[0.08] text-center">
+                <Github className="w-8 h-8 mx-auto text-neutral-400 mb-3" />
+                <h3 className="text-base font-medium text-[#111318] dark:text-white">
                   Connect Your Real GitHub Profile
                 </h3>
-                <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 max-w-lg mx-auto">
-                  SAYAN NEXUS never fabricates commit counts or repositories. Enter a GitHub username above — or set your default username in the Admin CMS — to display live repositories and public activity.
+                <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-400 max-w-lg mx-auto">
+                  Enter a GitHub username above — or set your default username in the Admin CMS — to display live repositories and public activity.
                 </p>
               </div>
             )}
 
             {ghData && (
               <div className="space-y-6">
-                <div className="p-6 rounded-2xl bg-white dark:bg-[#0D1528] border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-6">
+                <div className="p-6 rounded-2xl bg-white dark:bg-[#121620] border border-black/[0.07] dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-6">
                   <div className="flex items-center gap-4">
                     <img
                       src={ghData.profile.avatarUrl}
                       alt={ghData.profile.login}
                       referrerPolicy="no-referrer"
-                      className="w-14 h-14 rounded-full border border-slate-200 dark:border-slate-700"
+                      className="w-14 h-14 rounded-full border border-black/[0.08] dark:border-white/[0.12]"
                     />
                     <div>
-                      <h3 className="text-lg font-bold text-[#0B1324] dark:text-white">
+                      <h3 className="text-lg font-medium text-[#111318] dark:text-white">
                         {ghData.profile.name || ghData.profile.login}
                       </h3>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 font-mono">
+                      <p className="text-xs text-neutral-500 dark:text-neutral-400 font-num">
                         @{ghData.profile.login} · {ghData.profile.publicRepos} Public Repos · {ghData.profile.followers} Followers
                       </p>
                     </div>
@@ -927,18 +1122,18 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
                       href={repo.htmlUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="p-5 rounded-xl bg-white dark:bg-[#0D1528] border border-slate-200 dark:border-slate-800 hover:border-[#0071E3] dark:hover:border-[#0A84FF] transition-colors flex flex-col justify-between"
+                      className="p-5 rounded-2xl bg-white dark:bg-[#121620] border border-black/[0.07] dark:border-white/[0.08] hover:border-[#0071E3] dark:hover:border-[#0A84FF] transition-colors flex flex-col justify-between"
                     >
                       <div>
-                        <h4 className="font-semibold text-base text-[#0B1324] dark:text-white truncate">
+                        <h4 className="font-medium text-base text-[#111318] dark:text-white truncate">
                           {repo.name}
                         </h4>
-                        <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-400 line-clamp-2">
+                        <p className="mt-1.5 text-xs text-neutral-600 dark:text-neutral-400 line-clamp-2">
                           {repo.description || 'No description provided.'}
                         </p>
                       </div>
-                      <p className="mt-4 text-xs font-mono text-slate-500 dark:text-slate-400 tabular-nums">
-                        {repo.language || 'Code'} · ★ {repo.stars} · Forks {repo.forks}
+                      <p className="mt-4 text-xs font-num text-neutral-500 dark:text-neutral-400">
+                        {repo.language || 'Code'} · {repo.stars} Stars · {repo.forks} Forks
                       </p>
                     </a>
                   ))}
@@ -949,12 +1144,12 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
         </section>
 
         {/* 7. BLOG & ARTICLES (Live Firestore CMS) + NEWSLETTER */}
-        <section id="blog" className="py-20 border-b border-slate-200/80 dark:border-slate-800/80 bg-white dark:bg-[#080F20]">
+        <section id="blog" className="py-20 lg:py-24 border-b border-black/[0.07] dark:border-white/[0.08] bg-white dark:bg-[#0D1017]">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
               <div>
                 <p className="text-xs font-medium text-[#0071E3] dark:text-[#0A84FF]">Engineering Notes</p>
-                <h2 className="mt-2 text-3xl font-bold tracking-tight text-[#0B1324] dark:text-white">
+                <h2 className="mt-2 text-3xl sm:text-4xl font-medium tracking-[-0.025em] text-[#111318] dark:text-white">
                   Articles &amp; Publications
                 </h2>
               </div>
@@ -970,12 +1165,12 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
                   value={newsletterEmail}
                   onChange={(e) => setNewsletterEmail(e.target.value)}
                   placeholder="Subscribe with email..."
-                  className="flex-1 md:w-64 px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#0D1528] text-sm"
+                  className="flex-1 md:w-64 px-3.5 py-2.5 rounded-lg border border-black/[0.12] dark:border-white/[0.14] bg-[#F6F5F2] dark:bg-[#121620] text-sm focus:outline-none focus:ring-2 focus:ring-[#0071E3]"
                 />
                 <button
                   type="submit"
                   disabled={newsletterStatus === 'saving'}
-                  className="px-4 py-2 rounded-lg bg-[#0071E3] text-white text-sm font-medium hover:bg-[#005BB5] whitespace-nowrap"
+                  className="px-4 py-2.5 rounded-lg bg-[#111318] dark:bg-white text-white dark:text-[#111318] text-sm font-medium hover:opacity-90 whitespace-nowrap"
                 >
                   {newsletterStatus === 'saved' ? 'Subscribed' : 'Subscribe'}
                 </button>
@@ -983,13 +1178,13 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
             </div>
 
             {publicBlogs.length === 0 ? (
-              <div className="p-8 rounded-2xl bg-[#F8FAFC] dark:bg-[#0D1528] border border-slate-200 dark:border-slate-800 text-center">
-                <BookOpen className="w-8 h-8 mx-auto text-slate-400 mb-3" />
-                <h3 className="text-base font-semibold text-[#0B1324] dark:text-white">
+              <div className="p-8 rounded-2xl bg-[#F6F5F2] dark:bg-[#121620] border border-black/[0.07] dark:border-white/[0.08] text-center">
+                <BookOpen className="w-8 h-8 mx-auto text-neutral-400 mb-3" />
+                <h3 className="text-base font-medium text-[#111318] dark:text-white">
                   No Published Articles Yet
                 </h3>
-                <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 max-w-md mx-auto">
-                  Articles authored and published inside the SAYAN NEXUS CMS appear here automatically with sanitized HTML and SEO slugs.
+                <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-400 max-w-md mx-auto">
+                  Articles published inside the SAYAN NEXUS CMS appear here automatically.
                 </p>
               </div>
             ) : (
@@ -997,13 +1192,13 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
                 {publicBlogs.map((post) => (
                   <article
                     key={post.id}
-                    className="p-6 rounded-2xl bg-[#F8FAFC] dark:bg-[#0D1528] border border-slate-200 dark:border-slate-800 flex flex-col"
+                    className="p-6 rounded-2xl bg-[#F6F5F2] dark:bg-[#121620] border border-black/[0.07] dark:border-white/[0.08] flex flex-col"
                   >
-                    <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                    <p className="text-xs text-neutral-500 dark:text-neutral-400">
                       {post.language.toUpperCase()} · /{post.slug}
                     </p>
-                    <h3 className="mt-2 text-lg font-bold text-[#0B1324] dark:text-white">{post.title}</h3>
-                    <p className="mt-2 text-sm text-slate-600 dark:text-slate-300 leading-relaxed flex-1">
+                    <h3 className="mt-2 text-lg font-medium text-[#111318] dark:text-white">{post.title}</h3>
+                    <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed flex-1">
                       {post.excerpt || DOMPurify.sanitize(post.content, { ALLOWED_TAGS: [] }).slice(0, 160)}
                     </p>
                   </article>
@@ -1014,17 +1209,17 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
         </section>
 
         {/* 8. CONTACT ME */}
-        <section id="contact" className="py-20">
+        <section id="contact" className="py-20 lg:py-24">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid lg:grid-cols-12 gap-12">
             <div className="lg:col-span-5 space-y-4">
               <p className="text-xs font-medium text-[#0071E3] dark:text-[#0A84FF]">Get In Touch</p>
-              <h2 className="text-3xl font-bold tracking-tight text-[#0B1324] dark:text-white">
+              <h2 className="text-3xl sm:text-4xl font-medium tracking-[-0.025em] text-[#111318] dark:text-white">
                 Start a Conversation
               </h2>
-              <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+              <p className="text-base text-neutral-600 dark:text-neutral-300 leading-relaxed">
                 Have a full-stack architecture project, web platform build, or technical collaboration in mind? Send a message directly into Sayan&apos;s workspace inbox.
               </p>
-              <div className="pt-4 space-y-2.5 text-sm text-slate-600 dark:text-slate-300">
+              <div className="pt-4 space-y-2.5 text-sm text-neutral-600 dark:text-neutral-300">
                 <p className="flex items-center gap-2.5">
                   <Mail className="w-4 h-4 text-[#0071E3] dark:text-[#0A84FF]" />
                   <span>Direct encrypted inbox via SAYAN NEXUS</span>
@@ -1038,7 +1233,7 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
 
             <form
               onSubmit={handleContactSubmit}
-              className="lg:col-span-7 p-6 sm:p-8 rounded-2xl bg-white dark:bg-[#0D1528] border border-slate-200 dark:border-slate-800 space-y-5"
+              className="lg:col-span-7 p-6 sm:p-8 rounded-2xl bg-white dark:bg-[#121620] border border-black/[0.07] dark:border-white/[0.08] space-y-5"
             >
               {/* Invisible honeypot field for spam protection */}
               <div className="hidden" aria-hidden="true">
@@ -1055,7 +1250,7 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
 
               <div className="grid sm:grid-cols-2 gap-4">
                 <div>
-                  <label htmlFor="contact-name" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                  <label htmlFor="contact-name" className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">
                     Your Name
                   </label>
                   <input
@@ -1066,11 +1261,11 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
                     value={contactName}
                     onChange={(e) => setContactName(e.target.value)}
                     placeholder="Alex Rivera"
-                    className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#060B18] text-sm focus:outline-none focus:ring-2 focus:ring-[#0071E3]"
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-black/[0.12] dark:border-white/[0.14] bg-[#F6F5F2] dark:bg-[#090B0F] text-sm focus:outline-none focus:ring-2 focus:ring-[#0071E3]"
                   />
                 </div>
                 <div>
-                  <label htmlFor="contact-email" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                  <label htmlFor="contact-email" className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">
                     Email Address
                   </label>
                   <input
@@ -1081,13 +1276,13 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
                     value={contactEmail}
                     onChange={(e) => setContactEmail(e.target.value)}
                     placeholder="alex@company.com"
-                    className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#060B18] text-sm focus:outline-none focus:ring-2 focus:ring-[#0071E3]"
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-black/[0.12] dark:border-white/[0.14] bg-[#F6F5F2] dark:bg-[#090B0F] text-sm focus:outline-none focus:ring-2 focus:ring-[#0071E3]"
                   />
                 </div>
               </div>
 
               <div>
-                <label htmlFor="contact-subject" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                <label htmlFor="contact-subject" className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">
                   Subject
                 </label>
                 <input
@@ -1098,12 +1293,12 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
                   value={contactSubject}
                   onChange={(e) => setContactSubject(e.target.value)}
                   placeholder="Project architecture inquiry"
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#060B18] text-sm focus:outline-none focus:ring-2 focus:ring-[#0071E3]"
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-black/[0.12] dark:border-white/[0.14] bg-[#F6F5F2] dark:bg-[#090B0F] text-sm focus:outline-none focus:ring-2 focus:ring-[#0071E3]"
                 />
               </div>
 
               <div>
-                <label htmlFor="contact-message" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                <label htmlFor="contact-message" className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">
                   Message
                 </label>
                 <textarea
@@ -1114,7 +1309,7 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
                   value={contactMsg}
                   onChange={(e) => setContactMsg(e.target.value)}
                   placeholder="Tell me about your goals, timeline, and stack..."
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-[#F8FAFC] dark:bg-[#060B18] text-sm focus:outline-none focus:ring-2 focus:ring-[#0071E3]"
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-black/[0.12] dark:border-white/[0.14] bg-[#F6F5F2] dark:bg-[#090B0F] text-sm focus:outline-none focus:ring-2 focus:ring-[#0071E3]"
                 />
               </div>
 
@@ -1132,7 +1327,7 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
               <button
                 type="submit"
                 disabled={contactState === 'sending'}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#0071E3] text-white text-sm font-medium hover:bg-[#005BB5] disabled:opacity-50 transition-colors"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#111318] dark:bg-white text-white dark:text-[#111318] text-sm font-medium hover:opacity-90 disabled:opacity-50 transition-opacity"
               >
                 <Send className="w-4 h-4" />
                 <span>{contactState === 'sending' ? 'Sending...' : 'Send Message'}</span>
@@ -1143,29 +1338,29 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
       </main>
 
       {/* Clean Quiet Footer */}
-      <footer className="border-t border-slate-200 dark:border-slate-800 py-10 bg-white dark:bg-[#060B18] no-print">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-slate-500 dark:text-slate-400">
+      <footer className="border-t border-black/[0.07] dark:border-white/[0.08] py-10 bg-white dark:bg-[#090B0F] no-print">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-neutral-500 dark:text-neutral-400">
           <div className="flex items-center gap-3">
             <BrandLogo compact />
-            <span>© {new Date().getFullYear()} Sayan Gain · SAYAN NEXUS</span>
+            <span className="font-num">© {new Date().getFullYear()} Sayan Gain · SAYAN NEXUS</span>
           </div>
           <div className="flex flex-wrap items-center gap-5">
             <a
               href={resolvePublicAssetUrl('sitemap.xml')}
-              className="hover:text-[#0B1324] dark:hover:text-white transition-colors"
+              className="hover:text-[#111318] dark:hover:text-white transition-colors"
             >
               Sitemap
             </a>
             <a
               href={resolvePublicAssetUrl('robots.txt')}
-              className="hover:text-[#0B1324] dark:hover:text-white transition-colors"
+              className="hover:text-[#111318] dark:hover:text-white transition-colors"
             >
               Robots
             </a>
             <button
               type="button"
               onClick={() => setResumeOpen(true)}
-              className="hover:text-[#0B1324] dark:hover:text-white transition-colors"
+              className="hover:text-[#111318] dark:hover:text-white transition-colors"
             >
               Resume
             </button>
