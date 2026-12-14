@@ -118,7 +118,7 @@ export function OverviewModule({ onNavigate }: OverviewModuleProps) {
   const firstName = user?.displayName?.split(' ')[0] || 'Sayan';
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-7 isolate">
       {/* Minimal Greeting */}
       <div className="flex items-center justify-between gap-3">
         <div>
@@ -193,7 +193,7 @@ export function OverviewModule({ onNavigate }: OverviewModuleProps) {
               className="text-left p-4 rounded-2xl bg-white dark:bg-[#111827] border border-black/[0.06] dark:border-white/[0.08] hover:border-[#0071E3] transition-colors"
             >
               <p className="text-xs text-neutral-500 dark:text-neutral-400 truncate">{item.label}</p>
-              <p className="mt-1.5 text-lg sm:text-xl font-semibold font-mono tabular-nums text-neutral-900 dark:text-white truncate">
+              <p className="mt-1.5 text-lg sm:text-xl font-semibold font-num text-neutral-900 dark:text-white truncate">
                 {item.value}
               </p>
             </button>

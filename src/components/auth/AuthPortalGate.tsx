@@ -47,13 +47,14 @@ export function AuthPortalGate({ onBackToPortfolio }: AuthPortalGateProps) {
   const [failedAttempts, setFailedAttempts] = useState(0);
   const [cooldownLeft, setCooldownLeft] = useState(0);
 
+  const isCoolingDown = cooldownLeft > 0;
   useEffect(() => {
-    if (cooldownLeft <= 0) return;
+    if (!isCoolingDown) return;
     const t = window.setInterval(() => {
       setCooldownLeft((c) => Math.max(0, c - 1));
     }, 1000);
     return () => window.clearInterval(t);
-  }, [cooldownLeft]);
+  }, [isCoolingDown]);
 
   // Registration request state for unauthorized authenticated users
   const [requestReason, setRequestReason] = useState('');

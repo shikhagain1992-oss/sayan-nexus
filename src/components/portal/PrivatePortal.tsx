@@ -247,8 +247,8 @@ export function PrivatePortal({ onBackToPortfolio }: PrivatePortalProps) {
 
       {/* Main Column */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Ultra-Clean Minimal Top Bar */}
-        <header className="h-14 sm:h-16 px-4 sm:px-6 border-b border-black/[0.06] dark:border-white/[0.08] bg-white/90 dark:bg-[#090D16]/90 backdrop-blur-md flex items-center justify-between gap-3 sticky top-0 z-30 no-print">
+        {/* Ultra-Clean Minimal Top Bar (solid surface prevents Android Chrome GPU backdrop-blur static) */}
+        <header className="h-14 sm:h-16 px-4 sm:px-6 border-b border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#090D16] flex items-center justify-between gap-3 sticky top-0 z-30 no-print">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
@@ -344,7 +344,7 @@ export function PrivatePortal({ onBackToPortfolio }: PrivatePortalProps) {
         </header>
 
         {/* Main Workspace Content (extra bottom padding on mobile for bottom tab bar) */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 pb-24 lg:pb-8 max-w-6xl w-full mx-auto">
+        <main className="relative isolate flex-1 p-4 sm:p-6 lg:p-8 pb-24 lg:pb-8 max-w-6xl w-full mx-auto bg-[#F5F5F7] dark:bg-[#090D16]">
           {section === 'overview' && <OverviewModule onNavigate={navigateTo} />}
           {section === 'vault' && <DocumentVaultModule />}
           {section === 'projects' && <ProjectsTasksModule initialTab="projects" />}
@@ -366,7 +366,7 @@ export function PrivatePortal({ onBackToPortfolio }: PrivatePortalProps) {
       {/* MOBILE BOTTOM TAB BAR (Effortless 1-tap navigation on phone screens!) */}
       <nav
         aria-label="Mobile quick navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#0E1420]/95 backdrop-blur-md border-t border-black/[0.08] dark:border-white/[0.08] px-2 py-1.5 grid grid-cols-5 gap-1 no-print"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white dark:bg-[#0E1420] border-t border-black/[0.08] dark:border-white/[0.08] px-2 py-1.5 grid grid-cols-5 gap-1 no-print"
       >
         {MOBILE_BOTTOM_TABS.map((tab) => {
           const Icon = tab.icon;
@@ -405,7 +405,7 @@ export function PrivatePortal({ onBackToPortfolio }: PrivatePortalProps) {
       {/* MOBILE "ALL MODULES" CLEAN VISUAL APP SHEET */}
       {allAppsOpen && (
         <div
-          className="lg:hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end"
+          className="lg:hidden fixed inset-0 z-50 bg-black/55 flex items-end"
           role="dialog"
           aria-modal="true"
           aria-label="All portal tools"
@@ -481,7 +481,7 @@ export function PrivatePortal({ onBackToPortfolio }: PrivatePortalProps) {
       {/* Global & AI-Powered Search Modal */}
       {searchOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-start justify-center pt-16 sm:pt-20 p-4"
+          className="fixed inset-0 z-50 bg-black/60 flex items-start justify-center pt-16 sm:pt-20 p-4"
           role="dialog"
           aria-modal="true"
           onClick={() => setSearchOpen(false)}

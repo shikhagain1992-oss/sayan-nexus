@@ -423,7 +423,7 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
       />
 
       {/* 3-Zone Top Bar Contract (Brand — 5 single-line links — 1 primary CTA) */}
-      <header className="sticky top-0 z-40 bg-[#F6F5F2]/90 dark:bg-[#090B0F]/90 backdrop-blur-md border-b border-black/[0.06] dark:border-white/[0.08] no-print">
+      <header className="sticky top-0 z-40 bg-[#F6F5F2] dark:bg-[#090B0F] lg:bg-[#F6F5F2]/92 lg:dark:bg-[#090B0F]/92 lg:backdrop-blur-md border-b border-black/[0.06] dark:border-white/[0.08] no-print">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
           <a
             href="#home"

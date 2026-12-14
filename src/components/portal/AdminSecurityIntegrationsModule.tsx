@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   ShieldCheck,
   UserCheck,
@@ -20,6 +20,8 @@ import { fetchNexusApi, getApiBaseUrl } from '../../lib/apiClient';
 import { getActiveGaMeasurementId } from '../../lib/analytics';
 import { useNexus } from '../../context/NexusContext';
 import { generateSafeDocId } from '../../utils/nexusLogic';
+import { getWorkspaceAccessToken, getWorkspaceEmail } from '../../lib/googleWorkspace';
+import { GoogleWorkspaceHubPanel } from './GoogleWorkspaceHubPanel';
 import type { CurrencyCode, LanguageCode, RegistrationRequest, UserRole } from '../../types/nexus';
 
 interface AdminSecurityIntegrationsModuleProps {
@@ -121,6 +123,8 @@ export function AdminSecurityIntegrationsModule({ mode }: AdminSecurityIntegrati
 
   const [backendOffline, setBackendOffline] = useState(false);
   const [integrationNotice, setIntegrationNotice] = useState('');
+  const [wsSessionEmail, setWsSessionEmail] = useState<string | null>(() => getWorkspaceEmail());
+  const [wsSessionActive, setWsSessionActive] = useState<boolean>(() => Boolean(getWorkspaceAccessToken()));
 
   const fetchIntegrations = async () => {
     setLoadingInt(true);
@@ -147,6 +151,12 @@ export function AdminSecurityIntegrationsModule({ mode }: AdminSecurityIntegrati
             mode: `Active in browser (${clientGaId})`,
           };
         }
+        merged.googleWorkspace = {
+          connected: true,
+          mode: wsSessionActive
+            ? `Live Session Active${wsSessionEmail ? ` (${wsSessionEmail})` : ''}`
+            : 'OAuth Client Active (Drive, Gmail, Calendar, Sheets)',
+        };
         setIntegrations(merged);
       } else if (resp.backendUnavailable) {
         setBackendOffline(true);
@@ -157,6 +167,12 @@ export function AdminSecurityIntegrationsModule({ mode }: AdminSecurityIntegrati
         );
         setIntegrations({
           firebase: { connected: true, mode: 'Cloud Firestore & Auth Active (Spark Plan)' },
+          googleWorkspace: {
+            connected: true,
+            mode: wsSessionActive
+              ? `Live Session Active${wsSessionEmail ? ` (${wsSessionEmail})` : ''}`
+              : 'OAuth Client Active (Drive, Gmail, Calendar, Sheets)',
+          },
           googleAnalytics: clientGaId
             ? { connected: true, mode: `Active in browser (${clientGaId})` }
             : { connected: false, mode: 'Set VITE_GA_MEASUREMENT_ID in GitHub Actions or GA_MEASUREMENT_ID on Render' },
@@ -181,6 +197,27 @@ export function AdminSecurityIntegrationsModule({ mode }: AdminSecurityIntegrati
       fetchIntegrations();
     }
   }, [mode]);
+
+  const handleWorkspaceSessionChange = useCallback((connected: boolean, email: string | null) => {
+    setWsSessionActive(connected);
+    setWsSessionEmail(email);
+    const nextMode = connected
+      ? `Live Session Active${email ? ` (${email})` : ''}`
+      : 'OAuth Client Active (Drive, Gmail, Calendar, Sheets)';
+    setIntegrations((prev) => {
+      if (!prev) return prev;
+      if (prev.googleWorkspace?.connected === true && prev.googleWorkspace?.mode === nextMode) {
+        return prev;
+      }
+      return {
+        ...prev,
+        googleWorkspace: {
+          connected: true,
+          mode: nextMode,
+        },
+      };
+    });
+  }, []);
 
   const handleApproveRequest = async (req: RegistrationRequest, role: Exclude<UserRole, 'super_admin'> = 'member') => {
     if (!user || !isSuperAdmin) return;
@@ -422,6 +459,9 @@ export function AdminSecurityIntegrationsModule({ mode }: AdminSecurityIntegrati
             );
           })}
         </div>
+
+        {/* Live Google Workspace Hub (Client-Side OAuth with In-Memory Session Token) */}
+        <GoogleWorkspaceHubPanel onSessionChange={handleWorkspaceSessionChange} />
 
         {/* Live WhatsApp Business Cloud API Webhook Monitor (Express Backend — Spark Compatible) */}
         <div className="p-6 rounded-2xl bg-white dark:bg-[#0D1528] border border-slate-200 dark:border-slate-800 space-y-4">

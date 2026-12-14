@@ -981,7 +981,7 @@ export function DocumentVaultModule() {
                     className={`absolute top-2 left-2 w-6 h-6 rounded-md flex items-center justify-center transition-colors ${
                       isSelected
                         ? 'bg-[#0071E3] text-white'
-                        : 'bg-black/35 text-white/90 hover:bg-black/55 backdrop-blur-xs'
+                        : 'bg-black/45 text-white/95 hover:bg-black/65'
                     }`}
                   >
                     <Check className="w-3.5 h-3.5" />
@@ -990,12 +990,12 @@ export function DocumentVaultModule() {
                   {/* Top-right indicators */}
                   <div className="absolute top-2 right-2 flex items-center gap-1">
                     {count > 1 && (
-                      <span className="px-1.5 py-0.5 rounded-md bg-black/55 text-white text-[11px] font-medium backdrop-blur-xs">
+                      <span className="px-1.5 py-0.5 rounded-md bg-black/65 text-white text-[11px] font-medium">
                         {count}
                       </span>
                     )}
                     {group.isSensitive && (
-                      <span className="p-1 rounded-md bg-black/55 text-amber-300 backdrop-blur-xs" title="Sensitive">
+                      <span className="p-1 rounded-md bg-black/65 text-amber-300" title="Sensitive">
                         <Lock className="w-3 h-3" />
                       </span>
                     )}
@@ -1074,7 +1074,7 @@ export function DocumentVaultModule() {
       {/* ONE-TAP ADD PHOTO / DOCUMENT MODAL */}
       {addModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="add-vault-title"
@@ -1221,7 +1221,7 @@ export function DocumentVaultModule() {
       {/* NEW FOLDER MODAL */}
       {folderModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           onClick={() => setFolderModalOpen(false)}
@@ -1273,7 +1273,7 @@ export function DocumentVaultModule() {
       {/* FULLSCREEN LIGHTBOX PREVIEW */}
       {previewDoc && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6"
+          className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-3 sm:p-6"
           role="dialog"
           aria-modal="true"
           onClick={() => setPreviewDoc(null)}

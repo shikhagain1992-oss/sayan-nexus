@@ -271,31 +271,31 @@ export function AnalyticsCalendarCommsModule({ mode }: AnalyticsCalendarCommsMod
         </div>
 
         <div className="grid lg:grid-cols-2 gap-6">
-          <div className="p-6 rounded-2xl bg-white dark:bg-[#0D1528] border border-slate-200 dark:border-slate-800">
+          <div className="min-w-0 p-6 rounded-2xl bg-white dark:bg-[#0D1528] border border-slate-200 dark:border-slate-800">
             <h2 className="text-base font-semibold mb-4">Financial Performance ({currency})</h2>
-            <div className="h-64">
-              <ResponsiveContainer width="100%" height="100%">
+            <div className="w-full h-64 min-w-0">
+              <ResponsiveContainer width="100%" height={256} minWidth={0}>
                 <BarChart data={financeChart}>
                   <XAxis dataKey="name" stroke="#64748B" fontSize={12} />
                   <YAxis stroke="#64748B" fontSize={12} />
                   <Tooltip />
-                  <Bar dataKey="amount" fill="#0071E3" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="amount" fill="#0071E3" radius={[6, 6, 0, 0]} isAnimationActive={false} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
           </div>
 
-          <div className="p-6 rounded-2xl bg-white dark:bg-[#0D1528] border border-slate-200 dark:border-slate-800">
+          <div className="min-w-0 p-6 rounded-2xl bg-white dark:bg-[#0D1528] border border-slate-200 dark:border-slate-800">
             <h2 className="text-base font-semibold mb-4">Project Status Distribution</h2>
             {projects.length === 0 ? (
               <div className="h-64 flex items-center justify-center text-sm text-slate-500">
                 Add projects to view live status distribution.
               </div>
             ) : (
-              <div className="h-64">
-                <ResponsiveContainer width="100%" height="100%">
+              <div className="w-full h-64 min-w-0">
+                <ResponsiveContainer width="100%" height={256} minWidth={0}>
                   <PieChart>
-                    <Pie data={projectStatusChart} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={85} label>
+                    <Pie data={projectStatusChart} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={85} label isAnimationActive={false}>
                       {projectStatusChart.map((_, idx) => (
                         <Cell key={idx} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
                       ))}
