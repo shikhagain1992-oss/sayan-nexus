@@ -1,22 +1,36 @@
 import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, User } from 'firebase/auth';
 import { auth } from './firebase';
+import { buildGmailRawMessage } from '../utils/nexusLogic';
 
 /**
- * Provisioned Google Workspace OAuth scopes (least-privilege read-only access
- * across Drive metadata, Gmail, Calendar events, and Google Sheets).
+ * Provisioned Google Workspace OAuth scopes:
+ * Drive metadata (read), Gmail (read & send), Calendar events (read), and Google Sheets (read).
  */
 export const WORKSPACE_SCOPES = [
   'https://www.googleapis.com/auth/drive.metadata.readonly',
   'https://www.googleapis.com/auth/gmail.readonly',
+  'https://www.googleapis.com/auth/gmail.send',
   'https://www.googleapis.com/auth/calendar.events.readonly',
   'https://www.googleapis.com/auth/spreadsheets.readonly',
 ] as const;
 
-const workspaceProvider = new GoogleAuthProvider();
-for (const scope of WORKSPACE_SCOPES) {
-  workspaceProvider.addScope(scope);
+function createWorkspaceProvider(options?: { loginHint?: string; forceConsent?: boolean }): GoogleAuthProvider {
+  const provider = new GoogleAuthProvider();
+  for (const scope of WORKSPACE_SCOPES) {
+    provider.addScope(scope);
+  }
+  const params: Record<string, string> = {};
+  if (options?.loginHint) {
+    params.login_hint = options.loginHint;
+  }
+  if (options?.forceConsent) {
+    params.prompt = 'consent';
+  }
+  if (Object.keys(params).length > 0) {
+    provider.setCustomParameters(params);
+  }
+  return provider;
 }
-workspaceProvider.setCustomParameters({ prompt: 'consent' });
 
 // Strict in-memory token cache (never persisted in localStorage or sessionStorage)
 let cachedWorkspaceAccessToken: string | null = null;
@@ -64,13 +78,44 @@ export function clearWorkspaceAccessToken(): void {
 }
 
 /**
- * Prompts the user with Google Sign-In to grant permission for the provisioned
- * Google Workspace scopes and caches the OAuth access token in memory only.
+ * Signs into the SAYAN NEXUS portal with Google AND automatically captures the provisioned
+ * Workspace OAuth access token in memory so returning Google users don't have to sign in twice.
  */
-export async function connectGoogleWorkspace(): Promise<{ email: string | null; accessToken: string }> {
+export async function signInPortalWithGoogle(): Promise<{
+  user: User;
+  accessToken: string | null;
+}> {
   isConnectingWorkspace = true;
   try {
-    const result = await signInWithPopup(auth, workspaceProvider);
+    const provider = createWorkspaceProvider({ forceConsent: false });
+    const result = await signInWithPopup(auth, provider);
+    const credential = GoogleAuthProvider.credentialFromResult(result);
+    if (credential?.accessToken) {
+      cachedWorkspaceAccessToken = credential.accessToken;
+      cachedWorkspaceEmail = result.user.email;
+      notifyListeners();
+    }
+    return {
+      user: result.user,
+      accessToken: credential?.accessToken ?? null,
+    };
+  } finally {
+    isConnectingWorkspace = false;
+  }
+}
+
+/**
+ * Prompts the user with Google Sign-In to grant or refresh permission for the provisioned
+ * Google Workspace scopes and caches the OAuth access token in memory only.
+ */
+export async function connectGoogleWorkspace(options?: {
+  loginHint?: string;
+  forceConsent?: boolean;
+}): Promise<{ email: string | null; accessToken: string }> {
+  isConnectingWorkspace = true;
+  try {
+    const provider = createWorkspaceProvider(options);
+    const result = await signInWithPopup(auth, provider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
     if (!credential?.accessToken) {
       throw new Error('Google did not return a Workspace access token. Please try signing in again.');
@@ -84,16 +129,22 @@ export async function connectGoogleWorkspace(): Promise<{ email: string | null; 
   }
 }
 
-async function fetchGoogleApi<T>(url: string, accessToken: string): Promise<T> {
+async function fetchGoogleApi<T>(
+  url: string,
+  accessToken: string,
+  init?: RequestInit
+): Promise<T> {
   const res = await fetch(url, {
+    ...init,
     headers: {
       Authorization: `Bearer ${accessToken}`,
       Accept: 'application/json',
+      ...(init?.headers || {}),
     },
   });
   if (res.status === 401) {
     clearWorkspaceAccessToken();
-    throw new Error('Google Workspace session expired. Please sign in with Google again.');
+    throw new Error('Google Workspace session expired. Please reconnect your Google account.');
   }
   if (!res.ok) {
     let detail = `Google API error (${res.status})`;
@@ -189,6 +240,32 @@ export async function fetchRecentGmailMessages(accessToken: string): Promise<Gma
       snippet: msg.snippet || '',
     };
   });
+}
+
+/**
+ * Sends a real email through the signed-in user's Gmail account using the provisioned gmail.send scope.
+ * Always called ONLY after an explicit user confirmation modal in the UI.
+ */
+export async function sendGmailMessage(
+  accessToken: string,
+  payload: { to: string; subject: string; body: string }
+): Promise<{ id: string; threadId?: string }> {
+  const raw = buildGmailRawMessage({
+    to: payload.to,
+    subject: payload.subject,
+    body: payload.body,
+    from: cachedWorkspaceEmail || undefined,
+  });
+
+  return fetchGoogleApi<{ id: string; threadId?: string }>(
+    'https://gmail.googleapis.com/gmail/v1/users/me/messages/send',
+    accessToken,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ raw }),
+    }
+  );
 }
 
 export async function fetchUpcomingCalendarEvents(accessToken: string): Promise<CalendarEventSummary[]> {

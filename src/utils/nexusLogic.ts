@@ -219,8 +219,8 @@ export function inferFileKind(mimeType: string, fileName: string): VaultFileKind
 }
 
 export function resolveGroupCoverThumbnail(
-  group: Pick<DocumentGroupRecord, 'id' | 'thumbnailUrl'>,
-  groupDocs: Pick<VaultDocumentRecord, 'id' | 'groupId' | 'fileKind' | 'fileUrl' | 'isDeleted'>[],
+  group: Pick<DocumentGroupRecord, 'id' | 'thumbnailUrl' | 'previewDataUrl'>,
+  groupDocs: Pick<VaultDocumentRecord, 'id' | 'groupId' | 'fileKind' | 'fileUrl' | 'previewDataUrl' | 'isDeleted'>[],
   localThumbByDocId: Record<string, string>
 ): string | null {
   const activeDocs = groupDocs.filter((d) => d.groupId === group.id && !d.isDeleted);
@@ -228,11 +228,14 @@ export function resolveGroupCoverThumbnail(
     if (doc.fileKind === 'image') {
       if (localThumbByDocId[doc.id]) return localThumbByDocId[doc.id];
       if (doc.fileUrl) return doc.fileUrl;
+      if (doc.previewDataUrl) return doc.previewDataUrl;
     }
   }
   if (group.thumbnailUrl) return group.thumbnailUrl;
+  if (group.previewDataUrl) return group.previewDataUrl;
   for (const doc of activeDocs) {
     if (localThumbByDocId[doc.id]) return localThumbByDocId[doc.id];
+    if (doc.previewDataUrl) return doc.previewDataUrl;
   }
   return null;
 }
@@ -352,3 +355,77 @@ export function sanitizeExternalUrl(rawUrl: string | undefined | null): string |
     return null;
   }
 }
+
+/**
+ * Normalizes a phone number into E.164 digits (without leading '+') for WhatsApp Cloud API & wa.me links.
+ * Automatically prepends defaultCountryCode (91 for India) when a 10-digit local mobile number is entered.
+ */
+export function normalizeWhatsAppPhone(rawPhone: string, defaultCountryCode = '91'): string | null {
+  const digits = (rawPhone || '').replace(/\D/g, '');
+  if (!digits) return null;
+  const cleaned = digits.startsWith('00') ? digits.slice(2) : digits;
+  if (cleaned.length === 10 && defaultCountryCode) {
+    return `${defaultCountryCode}${cleaned}`;
+  }
+  if (cleaned.length === 11 && cleaned.startsWith('0') && defaultCountryCode) {
+    return `${defaultCountryCode}${cleaned.slice(1)}`;
+  }
+  if (cleaned.length >= 8 && cleaned.length <= 15) {
+    return cleaned;
+  }
+  return null;
+}
+
+/**
+ * Builds a safe https://wa.me/<digits>?text=<encoded> fallback URL for opening WhatsApp directly.
+ */
+export function buildWhatsAppDeepLink(rawPhone: string, message?: string): string | null {
+  const normalized = normalizeWhatsAppPhone(rawPhone);
+  if (!normalized) return null;
+  const trimmed = (message || '').trim();
+  return trimmed
+    ? `https://wa.me/${normalized}?text=${encodeURIComponent(trimmed)}`
+    : `https://wa.me/${normalized}`;
+}
+
+/**
+ * Encodes an RFC 2822 plain-text email into Gmail API base64url format with CRLF header sanitization.
+ */
+export function buildGmailRawMessage(params: {
+  to: string;
+  subject: string;
+  body: string;
+  from?: string;
+}): string {
+  const sanitizeHeader = (v: string) => v.replace(/[\r\n]+/g, ' ').trim();
+  const to = sanitizeHeader(params.to);
+  if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+    throw new Error('Please enter a valid recipient email address.');
+  }
+  const subject = sanitizeHeader(params.subject) || '(No subject)';
+  const from = params.from ? sanitizeHeader(params.from) : '';
+  const body = (params.body || '').replace(/\r?\n/g, '\r\n');
+
+  const lines = [
+    ...(from ? [`From: ${from}`] : []),
+    `To: ${to}`,
+    `Subject: =?UTF-8?B?${encodeUtf8Base64(subject)}?=`,
+    'MIME-Version: 1.0',
+    'Content-Type: text/plain; charset="UTF-8"',
+    'Content-Transfer-Encoding: 8bit',
+    '',
+    body,
+  ];
+  const rfc2822 = lines.join('\r\n');
+  return encodeUtf8Base64(rfc2822).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function encodeUtf8Base64(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+

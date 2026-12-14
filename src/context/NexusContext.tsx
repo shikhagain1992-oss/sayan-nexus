@@ -66,6 +66,7 @@ interface NexusContextValue {
   setCurrency: (cur: CurrencyCode) => void;
   accentColor: string;
   density: 'comfortable' | 'compact';
+  linkedWorkspaceEmail: string;
   preferences: UserPreferencesRecord | null;
   savePreferences: (partial: Partial<UserPreferencesRecord>) => Promise<void>;
 
@@ -148,6 +149,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
   const [currency, setCurrencyState] = useState<CurrencyCode>('INR');
   const [accentColor, setAccentColor] = useState<string>('blue');
   const [density, setDensity] = useState<'comfortable' | 'compact'>('comfortable');
+  const [linkedWorkspaceEmail, setLinkedWorkspaceEmailState] = useState<string>('');
   const [preferences, setPreferences] = useState<UserPreferencesRecord | null>(null);
 
   // Public CMS & Blogs
@@ -338,6 +340,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
         if (pref.currency) setCurrencyState(pref.currency);
         if (pref.accentColor) setAccentColor(pref.accentColor);
         if (pref.density) setDensity(pref.density);
+        setLinkedWorkspaceEmailState(pref.linkedWorkspaceEmail || '');
       }
     } catch {
       // Defaults remain active
@@ -429,6 +432,10 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
           'github',
         ],
         sessionTimeoutMins: partial.sessionTimeoutMins ?? preferences?.sessionTimeoutMins ?? 60,
+        linkedWorkspaceEmail:
+          partial.linkedWorkspaceEmail !== undefined
+            ? partial.linkedWorkspaceEmail
+            : preferences?.linkedWorkspaceEmail ?? linkedWorkspaceEmail,
         updatedAt: serverTimestamp(),
       };
       setPreferences(merged);
@@ -437,6 +444,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
       setDensity(merged.density);
       setLanguage(merged.language);
       setCurrencyState(merged.currency);
+      setLinkedWorkspaceEmailState(merged.linkedWorkspaceEmail || '');
 
       try {
         await setDoc(doc(db, 'userPreferences', user.uid), merged);
@@ -444,7 +452,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
         handleFirestoreError(err, OperationType.WRITE, `userPreferences/${user.uid}`);
       }
     },
-    [user, theme, accentColor, density, language, currency, preferences, setLanguage]
+    [user, theme, accentColor, density, language, currency, linkedWorkspaceEmail, preferences, setLanguage]
   );
 
   // Activity Log writer
@@ -599,6 +607,7 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
         setCurrency,
         accentColor,
         density,
+        linkedWorkspaceEmail,
         preferences,
         savePreferences,
         cmsProfile,

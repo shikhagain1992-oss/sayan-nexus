@@ -40,6 +40,7 @@ import {
   sortGroupsAlphabetically,
 } from '../../utils/nexusLogic';
 import {
+  createBoundedCloudImageDataUrl,
   createImageThumbnailDataUrl,
   loadAllVaultMediaLocally,
   saveVaultMediaLocally,
@@ -215,6 +216,7 @@ export function DocumentVaultModule() {
       isSensitive: boolean;
       tags?: string[];
       thumbnailUrl?: string;
+      previewDataUrl?: string;
     },
     filesArray: File[],
     existingNamesInit: string[]
@@ -242,7 +244,9 @@ export function DocumentVaultModule() {
 
     const existingNames = [...existingNamesInit];
     let addedCount = 0;
+    let cloudSyncedCount = 0;
     let latestCloudThumb = targetGroup.thumbnailUrl || '';
+    let latestGroupPreviewDataUrl = targetGroup.previewDataUrl || '';
 
     for (const file of filesArray) {
       const uniqueDisplayName = resolveUniqueFileName(file.name, existingNames);
@@ -250,40 +254,60 @@ export function DocumentVaultModule() {
       const docId = generateSafeDocId('doc');
       const kind = inferFileKind(file.type, file.name);
       let fileUrl = '';
-      let storageProvider: 'cloudinary' | 'local_preview' = 'local_preview';
+      let previewDataUrl = '';
+      let storageProvider: 'cloudinary' | 'firestore_sync' | 'local_preview' = 'local_preview';
 
       let thumbDataUrl = '';
       if (kind === 'image') {
         thumbDataUrl = await createImageThumbnailDataUrl(file, 640, 0.8);
+        // Always build a bounded cross-device cloud photo so photos open on EVERY phone immediately
+        previewDataUrl = await createBoundedCloudImageDataUrl(file, 1280, 350000);
+        const compactCover = await createBoundedCloudImageDataUrl(file, 520, 100000);
+        if (compactCover) {
+          latestGroupPreviewDataUrl = compactCover;
+        }
       }
 
       if (cloudinaryConfig.configured && cloudinaryConfig.cloudName && cloudinaryConfig.signature) {
-        const form = new FormData();
-        form.append('file', file);
-        form.append('api_key', cloudinaryConfig.apiKey || '');
-        form.append('timestamp', String(cloudinaryConfig.timestamp));
-        form.append('signature', cloudinaryConfig.signature);
-        form.append('folder', cloudinaryConfig.folder || 'sayan-nexus/vault');
+        try {
+          const form = new FormData();
+          form.append('file', file);
+          form.append('api_key', cloudinaryConfig.apiKey || '');
+          form.append('timestamp', String(cloudinaryConfig.timestamp));
+          form.append('signature', cloudinaryConfig.signature);
+          form.append('folder', cloudinaryConfig.folder || 'sayan-nexus/vault');
 
-        const uploadRes = await fetch(
-          `https://api.cloudinary.com/v1_1/${cloudinaryConfig.cloudName}/auto/upload`,
-          { method: 'POST', body: form }
-        );
-        if (uploadRes.ok) {
-          const uploaded = await uploadRes.json();
-          fileUrl = uploaded.secure_url || '';
-          storageProvider = 'cloudinary';
-          if (kind === 'image' && fileUrl && fileUrl.length <= 600) {
-            latestCloudThumb = fileUrl;
+          const uploadRes = await fetch(
+            `https://api.cloudinary.com/v1_1/${cloudinaryConfig.cloudName}/auto/upload`,
+            { method: 'POST', body: form }
+          );
+          if (uploadRes.ok) {
+            const uploaded = await uploadRes.json();
+            fileUrl = uploaded.secure_url || '';
+            if (fileUrl) {
+              storageProvider = 'cloudinary';
+              if (kind === 'image' && fileUrl.length <= 600) {
+                latestCloudThumb = fileUrl;
+              }
+            }
           }
+        } catch {
+          // Fall back cleanly to Firestore cross-device photo sync
         }
+      }
+
+      if (storageProvider !== 'cloudinary' && previewDataUrl) {
+        storageProvider = 'firestore_sync';
+      }
+      if (storageProvider === 'cloudinary' || storageProvider === 'firestore_sync') {
+        cloudSyncedCount += 1;
       }
 
       const localObjUrl = URL.createObjectURL(file);
       const storedRecord: StoredVaultMedia = {
         docId,
         groupId: targetGroup.id,
-        thumbnailDataUrl: thumbDataUrl,
+        thumbnailDataUrl: thumbDataUrl || previewDataUrl,
         blob: file,
         mimeType: file.type || 'application/octet-stream',
         fileName: uniqueDisplayName,
@@ -304,6 +328,7 @@ export function DocumentVaultModule() {
         sizeBytes: file.size,
         storageProvider,
         fileUrl,
+        previewDataUrl,
         isSensitive: targetGroup.isSensitive,
         isDeleted: false,
         tags: targetGroup.tags || [],
@@ -316,16 +341,46 @@ export function DocumentVaultModule() {
     await updateDoc(doc(db, 'documentGroups', targetGroup.id), {
       fileCount: existingNamesInit.length + addedCount,
       thumbnailUrl: latestCloudThumb,
+      previewDataUrl: latestGroupPreviewDataUrl,
       updatedAt: serverTimestamp(),
     });
 
     setStatusMsg(
-      cloudinaryConfig.configured
-        ? `Saved "${targetGroup.name}" (${addedCount} file${addedCount === 1 ? '' : 's'}) with cloud thumbnails.`
-        : `Saved "${targetGroup.name}" (${addedCount} file${addedCount === 1 ? '' : 's'}) with instant photo thumbnails.`
+      cloudSyncedCount > 0
+        ? `Saved "${targetGroup.name}" (${addedCount} file${addedCount === 1 ? '' : 's'}) — synced to cloud across all your devices.`
+        : `Saved "${targetGroup.name}" (${addedCount} file${addedCount === 1 ? '' : 's'}).`
     );
     await logActivity('vault', `Saved ${addedCount} file(s) into "${targetGroup.name}"`);
     await refreshWorkspaceData();
+  };
+
+  const handleSyncLegacyDocToCloud = async (fileDoc: VaultDocumentRecord) => {
+    const localItem = localMediaMap[fileDoc.id];
+    if (!localItem?.blob) return;
+    setUploading(true);
+    try {
+      const cloudPreview = await createBoundedCloudImageDataUrl(localItem.blob, 1280, 350000);
+      const compactCover = await createBoundedCloudImageDataUrl(localItem.blob, 520, 100000);
+      if (!cloudPreview) {
+        setStatusMsg('Could not compress this file for cloud sync.');
+        return;
+      }
+      await updateDoc(doc(db, 'documents', fileDoc.id), {
+        previewDataUrl: cloudPreview,
+        storageProvider: fileDoc.fileUrl ? 'cloudinary' : 'firestore_sync',
+        updatedAt: serverTimestamp(),
+      });
+      if (compactCover && fileDoc.groupId) {
+        await updateDoc(doc(db, 'documentGroups', fileDoc.groupId), {
+          previewDataUrl: compactCover,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      setStatusMsg(`"${fileDoc.displayName}" is now synced to the cloud and visible on all devices.`);
+      await refreshWorkspaceData();
+    } finally {
+      setUploading(false);
+    }
   };
 
   const handleSelectModalFiles = async (filesList: FileList | null) => {
@@ -571,8 +626,9 @@ export function DocumentVaultModule() {
   const getDocPreviewSrc = (fileDoc: VaultDocumentRecord): string => {
     return (
       sessionBlobUrls[fileDoc.id] ||
-      localMediaMap[fileDoc.id]?.thumbnailDataUrl ||
       fileDoc.fileUrl ||
+      fileDoc.previewDataUrl ||
+      localMediaMap[fileDoc.id]?.thumbnailDataUrl ||
       ''
     );
   };
@@ -844,12 +900,19 @@ export function DocumentVaultModule() {
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5">
               {activeGroupFiles.map((fileDoc) => {
                 const Icon = getFileIcon(fileDoc.fileKind);
-                const thumbSrc = localThumbByDocId[fileDoc.id] || (fileDoc.fileKind === 'image' ? fileDoc.fileUrl : '');
+                const thumbSrc =
+                  localThumbByDocId[fileDoc.id] ||
+                  (fileDoc.fileKind === 'image' ? fileDoc.fileUrl || fileDoc.previewDataUrl || '' : '');
                 const downloadSrc = getDocPreviewSrc(fileDoc);
+                const canSyncLegacy =
+                  fileDoc.fileKind === 'image' &&
+                  !fileDoc.fileUrl &&
+                  !fileDoc.previewDataUrl &&
+                  Boolean(localMediaMap[fileDoc.id]?.blob);
                 return (
                   <div
                     key={fileDoc.id}
-                    className="group rounded-2xl bg-[#F5F5F7] dark:bg-[#0B1220] border border-black/[0.06] dark:border-white/[0.08] overflow-hidden flex flex-col"
+                    className="group rounded-2xl bg-[#F5F5F7] dark:bg-[#0B1220] border border-[#E5E7EB] dark:border-[#1E293B] overflow-hidden flex flex-col"
                   >
                     <button
                       type="button"
@@ -884,8 +947,21 @@ export function DocumentVaultModule() {
                         </p>
                         <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
                           {formatBytes(fileDoc.sizeBytes)}
+                          {fileDoc.storageProvider === 'cloudinary' || fileDoc.storageProvider === 'firestore_sync'
+                            ? ' · Cloud'
+                            : ''}
                         </p>
                       </button>
+                      {canSyncLegacy && (
+                        <button
+                          type="button"
+                          disabled={uploading}
+                          onClick={() => handleSyncLegacyDocToCloud(fileDoc)}
+                          className="px-2 py-1 rounded-lg bg-[#0071E3] text-white text-[10px] font-semibold shrink-0"
+                        >
+                          Sync
+                        </button>
+                      )}
                       {downloadSrc && (
                         <a
                           href={downloadSrc}
@@ -1071,10 +1147,10 @@ export function DocumentVaultModule() {
         </div>
       )}
 
-      {/* ONE-TAP ADD PHOTO / DOCUMENT MODAL */}
+      {/* ONE-TAP ADD PHOTO / DOCUMENT MODAL (Solid opaque backdrop on mobile to prevent GPU static) */}
       {addModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-50 bg-[#F5F5F7] dark:bg-[#090D16] sm:bg-black/65 flex items-end sm:items-center justify-center p-0 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="add-vault-title"
@@ -1221,7 +1297,7 @@ export function DocumentVaultModule() {
       {/* NEW FOLDER MODAL */}
       {folderModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#F5F5F7] dark:bg-[#090D16] sm:bg-black/65 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           onClick={() => setFolderModalOpen(false)}
@@ -1273,13 +1349,13 @@ export function DocumentVaultModule() {
       {/* FULLSCREEN LIGHTBOX PREVIEW */}
       {previewDoc && (
         <div
-          className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-3 sm:p-6"
+          className="fixed inset-0 z-50 bg-[#090D16] sm:bg-black/85 flex items-center justify-center p-3 sm:p-6"
           role="dialog"
           aria-modal="true"
           onClick={() => setPreviewDoc(null)}
         >
           <div
-            className="w-full max-w-4xl bg-white dark:bg-[#111827] border border-black/[0.1] dark:border-white/[0.1] rounded-2xl overflow-hidden shadow-2xl"
+            className="w-full max-w-4xl bg-white dark:bg-[#111827] border border-[#E5E7EB] dark:border-[#1E293B] rounded-2xl overflow-hidden shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-4 py-3 border-b border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-3">
@@ -1320,10 +1396,10 @@ export function DocumentVaultModule() {
                     <div className="text-center py-10 space-y-2">
                       <FileText className="w-10 h-10 text-neutral-400 mx-auto" />
                       <p className="text-sm font-medium text-neutral-900 dark:text-white">
-                        Saved on another device
+                        Older upload saved before cloud photo sync
                       </p>
                       <p className="text-xs text-neutral-500 dark:text-neutral-400 max-w-sm">
-                        Configure Cloudinary to sync full photo bytes across multiple devices; photos uploaded on this device preview locally right away.
+                        Open this file once on the original phone and tap &ldquo;Sync&rdquo; (or re-upload it) — all new photos automatically sync across every phone and computer.
                       </p>
                     </div>
                   );

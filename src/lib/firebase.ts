@@ -10,6 +10,8 @@ import {
   reauthenticateWithPopup,
   reauthenticateWithCredential,
   EmailAuthProvider,
+  linkWithCredential,
+  updatePassword,
   signOut,
   updateProfile,
 } from 'firebase/auth';
@@ -38,6 +40,8 @@ export {
   reauthenticateWithPopup,
   reauthenticateWithCredential,
   EmailAuthProvider,
+  linkWithCredential,
+  updatePassword,
   signOut,
   updateProfile,
   serverTimestamp,

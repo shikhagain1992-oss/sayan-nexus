@@ -206,6 +206,7 @@ export interface DocumentGroupRecord {
   isDeleted: boolean;
   fileCount: number;
   thumbnailUrl?: string;
+  previewDataUrl?: string;
   shareToken?: string;
   shareRevoked?: boolean;
   createdAt?: unknown;
@@ -222,8 +223,9 @@ export interface VaultDocumentRecord {
   mimeType: string;
   fileKind: VaultFileKind;
   sizeBytes: number;
-  storageProvider: 'cloudinary' | 'reference' | 'local_preview';
+  storageProvider: 'cloudinary' | 'firestore_sync' | 'reference' | 'local_preview';
   fileUrl?: string;
+  previewDataUrl?: string;
   isSensitive: boolean;
   isDeleted: boolean;
   tags?: string[];
@@ -340,6 +342,7 @@ export interface UserPreferencesRecord {
   sidebarCompact?: boolean;
   widgetOrder?: string[];
   sessionTimeoutMins?: number;
+  linkedWorkspaceEmail?: string;
   updatedAt?: unknown;
 }
 

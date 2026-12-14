@@ -463,6 +463,110 @@ async function startServer() {
   });
 
   // -------------------------------------------------------------------------
+  // WhatsApp Business Cloud API Outbound Messaging (Authenticated Portal Route)
+  // -------------------------------------------------------------------------
+  app.post('/api/whatsapp/send', requirePortalAuth, async (req, res) => {
+    const accessToken = (process.env.WHATSAPP_ACCESS_TOKEN || '').trim();
+    const phoneNumberId = (process.env.WHATSAPP_PHONE_NUMBER_ID || '').trim();
+
+    if (!accessToken || !phoneNumberId) {
+      res.status(503).json({
+        configured: false,
+        error:
+          'WhatsApp outbound messaging requires WHATSAPP_ACCESS_TOKEN and WHATSAPP_PHONE_NUMBER_ID on the Express backend. You can still use the instant WhatsApp App button.',
+      });
+      return;
+    }
+
+    const rawTo = String(req.body?.to || '').replace(/\D/g, '');
+    const to = rawTo.length === 10 ? `91${rawTo}` : rawTo;
+    if (!/^\d{8,15}$/.test(to)) {
+      res.status(400).json({ error: 'Please provide a valid phone number with country code (8–15 digits).' });
+      return;
+    }
+
+    const mode = req.body?.mode === 'template' ? 'template' : 'text';
+    const templateName = String(req.body?.templateName || 'hello_world')
+      .replace(/[^a-zA-Z0-9_]/g, '')
+      .slice(0, 80);
+    const languageCode = String(req.body?.languageCode || 'en_US')
+      .replace(/[^a-zA-Z0-9_-]/g, '')
+      .slice(0, 16);
+    const textBody = String(req.body?.text || '').trim().slice(0, 2000);
+
+    if (mode === 'text' && !textBody) {
+      res.status(400).json({ error: 'Message text cannot be empty.' });
+      return;
+    }
+
+    const metaPayload =
+      mode === 'template'
+        ? {
+            messaging_product: 'whatsapp',
+            to,
+            type: 'template',
+            template: {
+              name: templateName || 'hello_world',
+              language: { code: languageCode || 'en_US' },
+            },
+          }
+        : {
+            messaging_product: 'whatsapp',
+            recipient_type: 'individual',
+            to,
+            type: 'text',
+            text: {
+              preview_url: false,
+              body: textBody,
+            },
+          };
+
+    try {
+      const graphRes = await fetch(
+        `https://graph.facebook.com/v21.0/${encodeURIComponent(phoneNumberId)}/messages`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(metaPayload),
+        }
+      );
+
+      const graphJson = (await graphRes.json().catch(() => ({}))) as {
+        messages?: { id?: string }[];
+        error?: { message?: string; code?: number; error_data?: { details?: string } };
+      };
+
+      if (!graphRes.ok) {
+        const detail =
+          graphJson?.error?.error_data?.details ||
+          graphJson?.error?.message ||
+          `Meta Graph API rejected request (HTTP ${graphRes.status}).`;
+        res.status(graphRes.status >= 400 && graphRes.status < 500 ? 400 : 502).json({
+          configured: true,
+          error: detail,
+          code: graphJson?.error?.code,
+        });
+        return;
+      }
+
+      res.json({
+        ok: true,
+        configured: true,
+        recipient: to,
+        messageId: graphJson?.messages?.[0]?.id || '',
+      });
+    } catch (err) {
+      res.status(502).json({
+        configured: true,
+        error: err instanceof Error ? err.message : 'Unable to reach Meta WhatsApp Cloud API.',
+      });
+    }
+  });
+
+  // -------------------------------------------------------------------------
   // Gemini AI Assistance Routes (Authenticated + Server-Side Only)
   // -------------------------------------------------------------------------
   app.post('/api/ai/email', requirePortalAuth, async (req, res) => {

@@ -181,3 +181,56 @@ test('sanitizeExternalUrl allows safe web and hash URLs and blocks javascript/da
   assert.equal(sanitizeExternalUrl('data:text/html,<script>alert(1)</script>'), null);
   assert.equal(sanitizeExternalUrl('//evil.example.com/phish'), null);
 });
+
+test('WhatsApp phone normalization handles 10-digit Indian numbers, international E.164, and invalid input', async () => {
+  const { normalizeWhatsAppPhone, buildWhatsAppDeepLink } = await import('./nexusLogic');
+  assert.equal(normalizeWhatsAppPhone('98765 43210'), '919876543210');
+  assert.equal(normalizeWhatsAppPhone('09876543210'), '919876543210');
+  assert.equal(normalizeWhatsAppPhone('+91 98765-43210'), '919876543210');
+  assert.equal(normalizeWhatsAppPhone('+1 (415) 555-0199'), '14155550199');
+  assert.equal(normalizeWhatsAppPhone('123'), null);
+
+  const link = buildWhatsAppDeepLink('+91 98765 43210', 'Hello from SAYAN NEXUS!');
+  assert.equal(link, 'https://wa.me/919876543210?text=Hello%20from%20SAYAN%20NEXUS!');
+});
+
+test('buildGmailRawMessage encodes RFC 2822 UTF-8 payload safely and blocks header injection', async () => {
+  const { buildGmailRawMessage } = await import('./nexusLogic');
+  const raw = buildGmailRawMessage({
+    to: 'client@example.com',
+    subject: 'Project Update — নমস্কার',
+    body: 'Line 1\nLine 2',
+  });
+  assert.ok(raw.length > 20);
+  assert.equal(raw.includes('+'), false);
+  assert.equal(raw.includes('/'), false);
+  assert.equal(raw.includes('='), false);
+
+  const decoded = Buffer.from(raw.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
+  assert.ok(decoded.includes('To: client@example.com\r\n'));
+  assert.ok(decoded.includes('Content-Type: text/plain; charset="UTF-8"\r\n'));
+  assert.ok(decoded.endsWith('\r\n\r\nLine 1\r\nLine 2'));
+
+  assert.throws(() =>
+    buildGmailRawMessage({ to: 'bad@example.com\r\nBcc: evil@attacker.com', subject: 'Hi', body: 'Test' })
+  );
+});
+
+test('resolveGroupCoverThumbnail falls back cleanly to cross-device previewDataUrl when local IndexedDB is empty', () => {
+  const cover = resolveGroupCoverThumbnail(
+    { id: 'grp2', thumbnailUrl: '', previewDataUrl: '' },
+    [
+      {
+        id: 'doc_remote',
+        groupId: 'grp2',
+        fileKind: 'image',
+        fileUrl: '',
+        previewDataUrl: 'data:image/jpeg;base64,CROSSDEVICE123',
+        isDeleted: false,
+      },
+    ],
+    {}
+  );
+  assert.equal(cover, 'data:image/jpeg;base64,CROSSDEVICE123');
+});
+

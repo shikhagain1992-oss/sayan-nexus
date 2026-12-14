@@ -119,6 +119,68 @@ export async function createImageThumbnailDataUrl(
   }
 }
 
+/**
+ * Generates a crisp cross-device image Data URL strictly bounded below maxChars
+ * so photos sync automatically across all phones and devices via Cloud Firestore
+ * even when external Cloudinary credentials are unavailable.
+ */
+export async function createBoundedCloudImageDataUrl(
+  blob: Blob,
+  maxDimension = 1280,
+  maxChars = 350000
+): Promise<string> {
+  const objectUrl = URL.createObjectURL(blob);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Image decode failed'));
+      el.src = objectUrl;
+    });
+
+    const natW = img.naturalWidth || img.width;
+    const natH = img.naturalHeight || img.height;
+    if (!natW || !natH) return '';
+
+    const attempts: Array<{ dim: number; quality: number }> = [
+      { dim: maxDimension, quality: 0.82 },
+      { dim: Math.min(maxDimension, 1024), quality: 0.72 },
+      { dim: Math.min(maxDimension, 840), quality: 0.62 },
+      { dim: Math.min(maxDimension, 640), quality: 0.54 },
+      { dim: Math.min(maxDimension, 480), quality: 0.45 },
+    ];
+
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return '';
+
+    for (const step of attempts) {
+      const scale = Math.min(1, step.dim / Math.max(natW, natH));
+      const targetW = Math.max(1, Math.round(natW * scale));
+      const targetH = Math.max(1, Math.round(natH * scale));
+      canvas.width = targetW;
+      canvas.height = targetH;
+      ctx.clearRect(0, 0, targetW, targetH);
+      ctx.drawImage(img, 0, 0, targetW, targetH);
+
+      const webp = canvas.toDataURL('image/webp', step.quality);
+      if (webp.startsWith('data:image/webp;base64,') && webp.length <= maxChars) {
+        return webp;
+      }
+      const jpeg = canvas.toDataURL('image/jpeg', step.quality);
+      if (jpeg.startsWith('data:image/jpeg;base64,') && jpeg.length <= maxChars) {
+        return jpeg;
+      }
+    }
+
+    return '';
+  } catch {
+    return '';
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
 function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve) => {
     const reader = new FileReader();

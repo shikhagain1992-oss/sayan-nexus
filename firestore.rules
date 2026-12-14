@@ -258,9 +258,17 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isOptionalImageDataUrl(data, field, maxLen) {
+      return !(field in data) || (
+        data[field] is string &&
+        data[field].size() <= maxLen &&
+        (data[field].size() == 0 || data[field].matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$'))
+      );
+    }
+
     function isValidDocumentGroup(data) {
       return data.keys().hasAll(['ownerId', 'name', 'category', 'isSensitive', 'isDeleted', 'fileCount', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'name', 'folderId', 'category', 'tags', 'isSensitive', 'isDeleted', 'fileCount', 'thumbnailUrl', 'shareToken', 'shareRevoked', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'folderId', 'category', 'tags', 'isSensitive', 'isDeleted', 'fileCount', 'thumbnailUrl', 'previewDataUrl', 'shareToken', 'shareRevoked', 'createdAt', 'updatedAt'])
         && isBoundedString(data.ownerId, 1, 128)
         && isBoundedString(data.name, 1, 160)
         && isOptionalString(data, 'folderId', 128)
@@ -270,6 +278,7 @@ service cloud.firestore {
         && data.isDeleted is bool
         && data.fileCount is number && data.fileCount >= 0
         && isOptionalString(data, 'thumbnailUrl', 600)
+        && isOptionalImageDataUrl(data, 'previewDataUrl', 120000)
         && isOptionalString(data, 'shareToken', 128)
         && (!('shareRevoked' in data) || data.shareRevoked is bool)
         && data.createdAt is timestamp
@@ -278,7 +287,7 @@ service cloud.firestore {
 
     function isValidVaultDocument(data) {
       return data.keys().hasAll(['ownerId', 'groupId', 'originalFileName', 'displayName', 'mimeType', 'fileKind', 'sizeBytes', 'storageProvider', 'isSensitive', 'isDeleted', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'groupId', 'folderId', 'originalFileName', 'displayName', 'mimeType', 'fileKind', 'sizeBytes', 'storageProvider', 'fileUrl', 'isSensitive', 'isDeleted', 'tags', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'groupId', 'folderId', 'originalFileName', 'displayName', 'mimeType', 'fileKind', 'sizeBytes', 'storageProvider', 'fileUrl', 'previewDataUrl', 'isSensitive', 'isDeleted', 'tags', 'createdAt', 'updatedAt'])
         && isBoundedString(data.ownerId, 1, 128)
         && isBoundedString(data.groupId, 1, 128)
         && isOptionalString(data, 'folderId', 128)
@@ -287,8 +296,9 @@ service cloud.firestore {
         && isBoundedString(data.mimeType, 1, 120)
         && data.fileKind in ['pdf', 'image', 'office', 'video', 'audio', 'archive', 'other']
         && data.sizeBytes is number && data.sizeBytes >= 0
-        && data.storageProvider in ['cloudinary', 'reference', 'local_preview']
+        && data.storageProvider in ['cloudinary', 'firestore_sync', 'reference', 'local_preview']
         && isOptionalString(data, 'fileUrl', 1000)
+        && isOptionalImageDataUrl(data, 'previewDataUrl', 400000)
         && data.isSensitive is bool
         && data.isDeleted is bool
         && isBoundedStringList(data, 'tags', 15)
@@ -411,7 +421,7 @@ service cloud.firestore {
 
     function isValidUserPreference(data, uid) {
       return data.keys().hasAll(['ownerId', 'theme', 'accentColor', 'density', 'language', 'currency', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'theme', 'accentColor', 'density', 'language', 'currency', 'dateFormat', 'sidebarCompact', 'widgetOrder', 'sessionTimeoutMins', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'theme', 'accentColor', 'density', 'language', 'currency', 'dateFormat', 'sidebarCompact', 'widgetOrder', 'sessionTimeoutMins', 'linkedWorkspaceEmail', 'updatedAt'])
         && data.ownerId == uid
         && data.theme in ['light', 'dark']
         && isBoundedString(data.accentColor, 3, 30)
@@ -422,6 +432,7 @@ service cloud.firestore {
         && (!('sidebarCompact' in data) || data.sidebarCompact is bool)
         && isBoundedStringList(data, 'widgetOrder', 20)
         && (!('sessionTimeoutMins' in data) || (data.sessionTimeoutMins is number && data.sessionTimeoutMins >= 5 && data.sessionTimeoutMins <= 240))
+        && isOptionalString(data, 'linkedWorkspaceEmail', 200)
         && data.updatedAt is timestamp;
     }
 
@@ -669,7 +680,7 @@ service cloud.firestore {
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && (isAdmin() || (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'folderId', 'category', 'tags', 'isSensitive', 'isDeleted', 'fileCount', 'thumbnailUrl', 'shareToken', 'shareRevoked', 'updatedAt'])));
+        && (isAdmin() || (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'folderId', 'category', 'tags', 'isSensitive', 'isDeleted', 'fileCount', 'thumbnailUrl', 'previewDataUrl', 'shareToken', 'shareRevoked', 'updatedAt'])));
       allow delete: if isValidId(groupId) && isAdmin();
     }
 
@@ -687,7 +698,7 @@ service cloud.firestore {
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && (isAdmin() || (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['groupId', 'folderId', 'displayName', 'isSensitive', 'isDeleted', 'tags', 'updatedAt'])));
+        && (isAdmin() || (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['groupId', 'folderId', 'displayName', 'storageProvider', 'fileUrl', 'previewDataUrl', 'isSensitive', 'isDeleted', 'tags', 'updatedAt'])));
       allow delete: if isValidId(docId) && (isAdmin() || (isAuthorizedUser() && existing().ownerId == request.auth.uid));
     }
 
@@ -834,7 +845,7 @@ service cloud.firestore {
         && isValidUserPreference(incoming(), userId)
         && incoming().ownerId == existing().ownerId
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['theme', 'accentColor', 'density', 'language', 'currency', 'dateFormat', 'sidebarCompact', 'widgetOrder', 'sessionTimeoutMins', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['theme', 'accentColor', 'density', 'language', 'currency', 'dateFormat', 'sidebarCompact', 'widgetOrder', 'sessionTimeoutMins', 'linkedWorkspaceEmail', 'updatedAt']);
       allow delete: if isVerified() && isValidId(userId) && request.auth.uid == userId;
     }
   }

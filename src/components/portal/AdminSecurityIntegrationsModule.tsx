@@ -13,13 +13,15 @@ import {
   Copy,
   Check,
   MessageSquare,
+  Send,
+  ExternalLink,
 } from 'lucide-react';
 import { deleteDoc, doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { fetchNexusApi, getApiBaseUrl } from '../../lib/apiClient';
 import { getActiveGaMeasurementId } from '../../lib/analytics';
 import { useNexus } from '../../context/NexusContext';
-import { generateSafeDocId } from '../../utils/nexusLogic';
+import { buildWhatsAppDeepLink, generateSafeDocId, normalizeWhatsAppPhone } from '../../utils/nexusLogic';
 import { getWorkspaceAccessToken, getWorkspaceEmail } from '../../lib/googleWorkspace';
 import { GoogleWorkspaceHubPanel } from './GoogleWorkspaceHubPanel';
 import type { CurrencyCode, LanguageCode, RegistrationRequest, UserRole } from '../../types/nexus';
@@ -111,6 +113,15 @@ export function AdminSecurityIntegrationsModule({ mode }: AdminSecurityIntegrati
   const [waWebhookError, setWaWebhookError] = useState('');
   const [copiedWebhookUrl, setCopiedWebhookUrl] = useState(false);
   const [loadingInt, setLoadingInt] = useState(false);
+
+  // Direct WhatsApp Outbound Quick-Send
+  const [waToPhone, setWaToPhone] = useState('');
+  const [waSendMode, setWaSendMode] = useState<'text' | 'template'>('text');
+  const [waMessageText, setWaMessageText] = useState('');
+  const [waTemplateName, setWaTemplateName] = useState('hello_world');
+  const [waSending, setWaSending] = useState(false);
+  const [waSendStatus, setWaSendStatus] = useState('');
+  const [waSendErr, setWaSendErr] = useState('');
 
   // UI Customization state
   const [prefTheme, setPrefTheme] = useState<'light' | 'dark'>(theme);
@@ -537,6 +548,138 @@ export function AdminSecurityIntegrationsModule({ mode }: AdminSecurityIntegrati
           {waWebhookError && (
             <p className="text-xs text-amber-600 dark:text-amber-400">{waWebhookError}</p>
           )}
+
+          {/* Direct Outbound WhatsApp Message Sender */}
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const normalized = normalizeWhatsAppPhone(waToPhone);
+              if (!normalized) {
+                setWaSendErr('Enter a valid phone number with country code (e.g. +91 9876543210).');
+                return;
+              }
+              setWaSending(true);
+              setWaSendErr('');
+              setWaSendStatus('');
+              try {
+                const resp = await fetchNexusApi<{ ok?: boolean; messageId?: string; recipient?: string }>(
+                  '/api/whatsapp/send',
+                  {
+                    method: 'POST',
+                    requireAuth: true,
+                    body: {
+                      to: normalized,
+                      mode: waSendMode,
+                      text: waMessageText.trim(),
+                      templateName: waTemplateName.trim() || 'hello_world',
+                    },
+                  }
+                );
+                if (resp.ok && resp.data?.ok) {
+                  setWaSendStatus(`Sent to +${resp.data.recipient || normalized} (ID: ${(resp.data.messageId || 'ok').slice(0, 14)}).`);
+                  setWaMessageText('');
+                  await logActivity('whatsapp', `Sent WhatsApp ${waSendMode} message to +${normalized}`);
+                } else {
+                  setWaSendErr(resp.error || 'Could not send via WhatsApp Cloud API.');
+                }
+              } finally {
+                setWaSending(false);
+              }
+            }}
+            className="p-4 rounded-xl bg-[#F8FAFC] dark:bg-[#060B18] border border-slate-200 dark:border-slate-800 space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-[#0B1324] dark:text-white">
+                Send WhatsApp Message to Client or Number
+              </p>
+              {clients.some((c) => Boolean(c.phone)) && (
+                <select
+                  aria-label="Pick saved client phone"
+                  defaultValue=""
+                  onChange={(e) => {
+                    if (e.target.value) setWaToPhone(e.target.value);
+                  }}
+                  className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0D1528] text-xs"
+                >
+                  <option value="">Pick saved client...</option>
+                  {clients
+                    .filter((c) => Boolean(c.phone))
+                    .map((c) => (
+                      <option key={c.id} value={c.phone}>
+                        {c.name} ({c.phone})
+                      </option>
+                    ))}
+                </select>
+              )}
+            </div>
+
+            <div className="grid sm:grid-cols-3 gap-2.5">
+              <input
+                type="tel"
+                required
+                value={waToPhone}
+                onChange={(e) => setWaToPhone(e.target.value)}
+                placeholder="+91 98765 43210"
+                className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0D1528] text-xs font-mono"
+              />
+              <select
+                value={waSendMode}
+                onChange={(e) => setWaSendMode(e.target.value as 'text' | 'template')}
+                aria-label="WhatsApp message mode"
+                className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0D1528] text-xs"
+              >
+                <option value="text">Custom Text Message</option>
+                <option value="template">Approved Template (hello_world)</option>
+              </select>
+              {waSendMode === 'template' ? (
+                <input
+                  type="text"
+                  value={waTemplateName}
+                  onChange={(e) => setWaTemplateName(e.target.value)}
+                  placeholder="hello_world"
+                  className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0D1528] text-xs font-mono"
+                />
+              ) : (
+                <input
+                  type="text"
+                  required
+                  value={waMessageText}
+                  onChange={(e) => setWaMessageText(e.target.value)}
+                  placeholder="Type your WhatsApp message..."
+                  className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0D1528] text-xs"
+                />
+              )}
+            </div>
+
+            {waSendErr && <p className="text-xs text-amber-700 dark:text-amber-300">{waSendErr}</p>}
+            {waSendStatus && <p className="text-xs text-emerald-600 dark:text-emerald-400">{waSendStatus}</p>}
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="submit"
+                disabled={waSending}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-50 press-120"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>{waSending ? 'Sending...' : 'Send via Cloud API'}</span>
+              </button>
+              {(() => {
+                const deepLink = buildWhatsAppDeepLink(waToPhone, waSendMode === 'text' ? waMessageText : undefined);
+                if (!deepLink) return null;
+                return (
+                  <a
+                    href={deepLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
+                  >
+                    <span>Open in WhatsApp App</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                );
+              })()}
+            </div>
+          </form>
 
           {waWebhook && (
             <div className="space-y-2">
