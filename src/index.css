@@ -17,8 +17,13 @@
 
   html {
     font-family: var(--font-sans);
-    scroll-behavior: smooth;
     font-feature-settings: "cv02" 1, "cv03" 1, "cv04" 1, "lnum" 1;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  button, a, [role="button"], [role="tab"] {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
   }
 
   h1, h2, h3, h4, h5, h6 {
@@ -42,42 +47,69 @@
   font-variant-numeric: lining-nums tabular-nums;
 }
 
+/* 120Hz compositor-only animations (transform & opacity only — zero filter:blur or SaveLayer allocation) */
 @keyframes editorialReveal {
   0% {
     opacity: 0;
-    transform: translate3d(0, 14px, 0);
-    filter: blur(7px);
+    transform: translate3d(0, 12px, 0);
   }
   100% {
     opacity: 1;
     transform: translate3d(0, 0, 0);
-    filter: blur(0);
   }
 }
 
 @keyframes editorialStageReveal {
   0% {
     opacity: 0;
-    transform: scale(1.045);
+    transform: scale3d(1.03, 1.03, 1);
   }
   100% {
     opacity: 1;
-    transform: scale(1);
+    transform: scale3d(1, 1, 1);
+  }
+}
+
+@keyframes viewEnter120 {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
   }
 }
 
 .animate-editorial-reveal {
-  animation: editorialReveal 0.48s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: editorialReveal 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .animate-stage-reveal {
-  animation: editorialStageReveal 0.58s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: editorialStageReveal 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.view-enter-120 {
+  animation: viewEnter120 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.press-120 {
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 140ms ease,
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.press-120:active {
+  transform: scale3d(0.965, 0.965, 1);
+}
+
+.scroll-120 {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
-  }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
@@ -107,5 +139,9 @@
 @media print {
   .no-print {
     display: none !important;
+  }
+  html, body, #root, .h-dvh, main {
+    height: auto !important;
+    overflow: visible !important;
   }
 }

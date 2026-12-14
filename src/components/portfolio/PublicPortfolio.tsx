@@ -161,15 +161,17 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
   const [projectFilter, setProjectFilter] = useState<string>('All');
   const [activeChapterIdx, setActiveChapterIdx] = useState(0);
 
-  // Subtle top scroll-progress hairline driven by passive scroll + rAF (zero external hook deps)
-  const [scrollProgress, setScrollProgress] = useState(0);
+  // True 120Hz scroll-progress hairline driven by direct ref transform inside rAF (ZERO React re-renders on scroll)
+  const progressBarRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     let rafId = 0;
     const updateProgress = () => {
       const scrollTop = window.scrollY || document.documentElement.scrollTop || 0;
       const docHeight = document.documentElement.scrollHeight - window.innerHeight;
       const next = docHeight > 0 ? Math.min(1, Math.max(0, scrollTop / docHeight)) : 0;
-      setScrollProgress(next);
+      if (progressBarRef.current) {
+        progressBarRef.current.style.transform = `scale3d(${next}, 1, 1)`;
+      }
       rafId = 0;
     };
     const onScroll = () => {
@@ -179,8 +181,10 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
     };
     updateProgress();
     window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
     return () => {
       window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
       if (rafId) window.cancelAnimationFrame(rafId);
     };
   }, []);
@@ -209,18 +213,31 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
     };
   }, [customPhotoSrc]);
 
-  // Tactile smooth pointer parallax on right-side studio visual (compositor-only transform)
+  // True 120Hz compositor-only pointer parallax via direct ref transform (ZERO React re-renders)
   const stageRef = useRef<HTMLDivElement | null>(null);
-  const [stageOffset, setStageOffset] = useState({ x: 0, y: 0 });
+  const stageImgRef = useRef<HTMLImageElement | null>(null);
+  const stageRafRef = useRef<number>(0);
   const handleStageMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!stageRef.current) return;
+    if (!stageRef.current || !stageImgRef.current) return;
     const rect = stageRef.current.getBoundingClientRect();
-    const normX = (e.clientX - rect.left) / rect.width - 0.5;
-    const normY = (e.clientY - rect.top) / rect.height - 0.5;
-    setStageOffset({ x: normX * -12, y: normY * -12 });
+    const x = ((e.clientX - rect.left) / rect.width - 0.5) * -12;
+    const y = ((e.clientY - rect.top) / rect.height - 0.5) * -12;
+    if (stageRafRef.current) window.cancelAnimationFrame(stageRafRef.current);
+    stageRafRef.current = window.requestAnimationFrame(() => {
+      if (stageImgRef.current) {
+        stageImgRef.current.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0)`;
+      }
+      stageRafRef.current = 0;
+    });
   };
   const handleStageMouseLeave = () => {
-    setStageOffset({ x: 0, y: 0 });
+    if (stageRafRef.current) {
+      window.cancelAnimationFrame(stageRafRef.current);
+      stageRafRef.current = 0;
+    }
+    if (stageImgRef.current) {
+      stageImgRef.current.style.transform = 'translate3d(0, 0, 0)';
+    }
   };
 
   // Real GitHub Activity fetcher (no fabricated numbers)
@@ -415,15 +432,16 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
 
   return (
     <div className="min-h-screen bg-[#F6F5F2] dark:bg-[#090B0F] text-[#111318] dark:text-[#F4F5F7] transition-colors">
-      {/* Subtle editorial scroll progress hairline */}
+      {/* 120Hz zero-rerender scroll progress hairline */}
       <div
+        ref={progressBarRef}
         aria-hidden="true"
-        style={{ transform: `scaleX(${scrollProgress})` }}
-        className="fixed top-0 left-0 right-0 h-[2px] z-50 origin-left bg-[#0071E3] dark:bg-[#0A84FF] transition-transform duration-75 ease-out no-print pointer-events-none"
+        style={{ transform: 'scale3d(0, 1, 1)' }}
+        className="fixed top-0 left-0 right-0 h-[2px] z-50 origin-left bg-[#0071E3] dark:bg-[#0A84FF] will-change-transform no-print pointer-events-none"
       />
 
-      {/* 3-Zone Top Bar Contract (Brand — 5 single-line links — 1 primary CTA) */}
-      <header className="sticky top-0 z-40 bg-[#F6F5F2] dark:bg-[#090B0F] lg:bg-[#F6F5F2]/92 lg:dark:bg-[#090B0F]/92 lg:backdrop-blur-md border-b border-black/[0.06] dark:border-white/[0.08] no-print">
+      {/* 3-Zone Top Bar Contract (Brand — 5 single-line links — 1 primary CTA, solid surface for glitch-free 120Hz scrolling) */}
+      <header className="sticky top-0 z-40 bg-[#F6F5F2] dark:bg-[#090B0F] border-b border-[#E5E3DD] dark:border-[#1B202C] no-print">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
           <a
             href="#home"
@@ -681,13 +699,12 @@ export function PublicPortfolio({ onOpenPortal }: PublicPortfolioProps) {
                     className="absolute -inset-3 animate-stage-reveal"
                   >
                     <img
+                      ref={stageImgRef}
                       src={activeStageImage}
                       alt={language === 'bn' ? activeChapter.captionBn : activeChapter.captionEn}
                       referrerPolicy="no-referrer"
-                      style={{
-                        transform: `translate3d(${stageOffset.x}px, ${stageOffset.y}px, 0)`,
-                      }}
-                      className={`w-full h-full object-cover transition-transform duration-300 ease-out ${
+                      style={{ transform: 'translate3d(0, 0, 0)' }}
+                      className={`w-full h-full object-cover transition-transform duration-200 ease-out will-change-transform ${
                         activeChapter.useRealPortraitIfAvailable && realPortraitReady
                           ? 'object-[22%_top]'
                           : 'object-center'

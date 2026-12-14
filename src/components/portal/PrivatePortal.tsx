@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   LayoutDashboard,
   HardDrive,
@@ -161,11 +161,13 @@ export function PrivatePortal({ onBackToPortfolio }: PrivatePortalProps) {
     }
   };
 
+  const mainScrollRef = useRef<HTMLElement | null>(null);
+
   const navigateTo = (target: PortalSection) => {
     setSection(target);
     setAllAppsOpen(false);
     setAccountMenuOpen(false);
-    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    mainScrollRef.current?.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   };
 
   const handleSwitchAccount = async () => {
@@ -177,14 +179,14 @@ export function PrivatePortal({ onBackToPortfolio }: PrivatePortalProps) {
   const activeNav = NAV_ITEMS.find((i) => i.id === section);
 
   return (
-    <div className="min-h-screen bg-[#F5F5F7] dark:bg-[#090D16] text-neutral-900 dark:text-neutral-100 flex">
+    <div className="h-dvh w-full overflow-hidden bg-[#F5F5F7] dark:bg-[#090D16] text-neutral-900 dark:text-neutral-100 flex">
       {/* Minimal Grouped Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col w-60 shrink-0 border-r border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#0E1420] no-print">
-        <div className="h-16 px-5 flex items-center border-b border-black/[0.06] dark:border-white/[0.08]">
+      <aside className="hidden lg:flex lg:flex-col w-60 shrink-0 h-full border-r border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#0E1420] no-print">
+        <div className="h-16 px-5 shrink-0 flex items-center border-b border-[#E5E7EB] dark:border-[#1E293B]">
           <BrandLogo />
         </div>
 
-        <nav aria-label="Portal modules" className="flex-1 px-3 py-4 space-y-5 overflow-y-auto">
+        <nav aria-label="Portal modules" className="flex-1 px-3 py-4 space-y-5 overflow-y-auto scroll-120">
           {NAV_GROUPS.map((group) => (
             <div key={group}>
               <p className="px-3 mb-1.5 text-[11px] font-medium uppercase tracking-wider text-neutral-400 dark:text-neutral-500">
@@ -199,12 +201,12 @@ export function PrivatePortal({ onBackToPortfolio }: PrivatePortalProps) {
                       key={item.id}
                       type="button"
                       onClick={() => navigateTo(item.id)}
-                      className={`w-full flex items-center gap-2.5 px-3 rounded-xl text-sm font-medium transition-colors whitespace-nowrap ${
+                      className={`w-full flex items-center gap-2.5 px-3 rounded-xl text-sm font-medium press-120 whitespace-nowrap ${
                         density === 'compact' ? 'py-1.5' : 'py-2'
                       } ${
                         active
                           ? 'bg-[#0071E3] text-white'
-                          : 'text-neutral-600 dark:text-neutral-300 hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
+                          : 'text-neutral-600 dark:text-neutral-300 hover:bg-[#F3F4F6] dark:hover:bg-[#161F33]'
                       }`}
                     >
                       <Icon className="w-4 h-4 shrink-0" />
@@ -217,11 +219,11 @@ export function PrivatePortal({ onBackToPortfolio }: PrivatePortalProps) {
           ))}
         </nav>
 
-        <div className="p-3 border-t border-black/[0.06] dark:border-white/[0.08] space-y-1">
+        <div className="p-3 shrink-0 border-t border-[#E5E7EB] dark:border-[#1E293B] space-y-1">
           <button
             type="button"
             onClick={onBackToPortfolio}
-            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-neutral-600 dark:text-neutral-300 hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
+            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-neutral-600 dark:text-neutral-300 hover:bg-[#F3F4F6] dark:hover:bg-[#161F33] press-120"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Public Portfolio</span>
@@ -229,7 +231,7 @@ export function PrivatePortal({ onBackToPortfolio }: PrivatePortalProps) {
           <button
             type="button"
             onClick={handleSwitchAccount}
-            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-neutral-600 dark:text-neutral-300 hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
+            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-neutral-600 dark:text-neutral-300 hover:bg-[#F3F4F6] dark:hover:bg-[#161F33] press-120"
           >
             <LogIn className="w-4 h-4" />
             <span>Switch Account / Login</span>
@@ -237,7 +239,7 @@ export function PrivatePortal({ onBackToPortfolio }: PrivatePortalProps) {
           <button
             type="button"
             onClick={logout}
-            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 press-120"
           >
             <LogOut className="w-4 h-4" />
             <span>Sign Out</span>
@@ -245,15 +247,15 @@ export function PrivatePortal({ onBackToPortfolio }: PrivatePortalProps) {
         </div>
       </aside>
 
-      {/* Main Column */}
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* Ultra-Clean Minimal Top Bar (solid surface prevents Android Chrome GPU backdrop-blur static) */}
-        <header className="h-14 sm:h-16 px-4 sm:px-6 border-b border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#090D16] flex items-center justify-between gap-3 sticky top-0 z-30 no-print">
+      {/* Main App Column (dedicated 120Hz scroll viewport — zero sticky/fixed overlap) */}
+      <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
+        {/* Top Bar: normal flex child (never sticky) with crisp solid surface */}
+        <header className="h-14 sm:h-16 shrink-0 px-4 sm:px-6 border-b border-[#E5E7EB] dark:border-[#1E293B] bg-white dark:bg-[#090D16] flex items-center justify-between gap-3 z-20 no-print">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => navigateTo('overview')}
-              className="lg:hidden focus-visible:outline-none"
+              className="lg:hidden focus-visible:outline-none press-120"
               aria-label="Portal Home"
             >
               <BrandLogo compact />
@@ -343,64 +345,69 @@ export function PrivatePortal({ onBackToPortfolio }: PrivatePortalProps) {
           </div>
         </header>
 
-        {/* Main Workspace Content (extra bottom padding on mobile for bottom tab bar) */}
-        <main className="relative isolate flex-1 p-4 sm:p-6 lg:p-8 pb-24 lg:pb-8 max-w-6xl w-full mx-auto bg-[#F5F5F7] dark:bg-[#090D16]">
-          {section === 'overview' && <OverviewModule onNavigate={navigateTo} />}
-          {section === 'vault' && <DocumentVaultModule />}
-          {section === 'projects' && <ProjectsTasksModule initialTab="projects" />}
-          {section === 'tasks' && <ProjectsTasksModule initialTab="tasks" />}
-          {section === 'clients' && <ClientsProposalsModule initialTab="clients" />}
-          {section === 'proposals' && <ClientsProposalsModule initialTab="proposals" />}
-          {section === 'finance' && <FinanceBankingModule />}
-          {section === 'analytics' && <AnalyticsCalendarCommsModule mode="analytics" />}
-          {section === 'calendar' && <AnalyticsCalendarCommsModule mode="calendar" />}
-          {section === 'communication' && <AnalyticsCalendarCommsModule mode="communication" />}
-          {section === 'ai' && <AiCmsSeoModule mode="ai" />}
-          {section === 'cms_seo' && <AiCmsSeoModule mode="cms_seo" />}
-          {section === 'security_users' && <AdminSecurityIntegrationsModule mode="security_users" />}
-          {section === 'integrations' && <AdminSecurityIntegrationsModule mode="integrations" />}
-          {section === 'customize' && <AdminSecurityIntegrationsModule mode="customize" />}
-        </main>
-      </div>
-
-      {/* MOBILE BOTTOM TAB BAR (Effortless 1-tap navigation on phone screens!) */}
-      <nav
-        aria-label="Mobile quick navigation"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white dark:bg-[#0E1420] border-t border-black/[0.08] dark:border-white/[0.08] px-2 py-1.5 grid grid-cols-5 gap-1 no-print"
-      >
-        {MOBILE_BOTTOM_TABS.map((tab) => {
-          const Icon = tab.icon;
-          const active = section === tab.id && !allAppsOpen;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => navigateTo(tab.id)}
-              className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition-colors ${
-                active
-                  ? 'text-[#0071E3] dark:text-[#0A84FF]'
-                  : 'text-neutral-500 dark:text-neutral-400'
-              }`}
-            >
-              <Icon className="w-5 h-5" />
-              <span className="text-[11px] font-medium mt-0.5">{tab.label}</span>
-            </button>
-          );
-        })}
-        <button
-          type="button"
-          onClick={() => setAllAppsOpen((v) => !v)}
-          aria-expanded={allAppsOpen}
-          className={`flex flex-col items-center justify-center py-1.5 rounded-xl transition-colors ${
-            allAppsOpen
-              ? 'text-[#0071E3] dark:text-[#0A84FF]'
-              : 'text-neutral-500 dark:text-neutral-400'
-          }`}
+        {/* Dedicated 120Hz Scrollable Workspace Pane (no isolate SaveLayer, no overlapping fixed bars) */}
+        <main
+          ref={mainScrollRef}
+          className="flex-1 overflow-y-auto overflow-x-hidden scroll-120 bg-[#F5F5F7] dark:bg-[#090D16]"
         >
-          <Grid2x2 className="w-5 h-5" />
-          <span className="text-[11px] font-medium mt-0.5">All</span>
-        </button>
-      </nav>
+          <div key={section} className="p-4 sm:p-6 lg:p-8 max-w-6xl w-full mx-auto view-enter-120">
+            {section === 'overview' && <OverviewModule onNavigate={navigateTo} />}
+            {section === 'vault' && <DocumentVaultModule />}
+            {section === 'projects' && <ProjectsTasksModule initialTab="projects" />}
+            {section === 'tasks' && <ProjectsTasksModule initialTab="tasks" />}
+            {section === 'clients' && <ClientsProposalsModule initialTab="clients" />}
+            {section === 'proposals' && <ClientsProposalsModule initialTab="proposals" />}
+            {section === 'finance' && <FinanceBankingModule />}
+            {section === 'analytics' && <AnalyticsCalendarCommsModule mode="analytics" />}
+            {section === 'calendar' && <AnalyticsCalendarCommsModule mode="calendar" />}
+            {section === 'communication' && <AnalyticsCalendarCommsModule mode="communication" />}
+            {section === 'ai' && <AiCmsSeoModule mode="ai" />}
+            {section === 'cms_seo' && <AiCmsSeoModule mode="cms_seo" />}
+            {section === 'security_users' && <AdminSecurityIntegrationsModule mode="security_users" />}
+            {section === 'integrations' && <AdminSecurityIntegrationsModule mode="integrations" />}
+            {section === 'customize' && <AdminSecurityIntegrationsModule mode="customize" />}
+          </div>
+        </main>
+
+        {/* MOBILE BOTTOM TAB BAR: normal flex sibling at bottom (zero fixed-position overlap!) */}
+        <nav
+          aria-label="Mobile quick navigation"
+          className="lg:hidden shrink-0 bg-white dark:bg-[#0E1420] border-t border-[#E5E7EB] dark:border-[#1E293B] px-2 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] grid grid-cols-5 gap-1 z-20 no-print"
+        >
+          {MOBILE_BOTTOM_TABS.map((tab) => {
+            const Icon = tab.icon;
+            const active = section === tab.id && !allAppsOpen;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => navigateTo(tab.id)}
+                className={`flex flex-col items-center justify-center py-1.5 rounded-xl press-120 ${
+                  active
+                    ? 'text-[#0071E3] dark:text-[#0A84FF]'
+                    : 'text-neutral-500 dark:text-neutral-400'
+                }`}
+              >
+                <Icon className="w-5 h-5" />
+                <span className="text-[11px] font-medium mt-0.5">{tab.label}</span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setAllAppsOpen((v) => !v)}
+            aria-expanded={allAppsOpen}
+            className={`flex flex-col items-center justify-center py-1.5 rounded-xl press-120 ${
+              allAppsOpen
+                ? 'text-[#0071E3] dark:text-[#0A84FF]'
+                : 'text-neutral-500 dark:text-neutral-400'
+            }`}
+          >
+            <Grid2x2 className="w-5 h-5" />
+            <span className="text-[11px] font-medium mt-0.5">All</span>
+          </button>
+        </nav>
+      </div>
 
       {/* MOBILE "ALL MODULES" CLEAN VISUAL APP SHEET */}
       {allAppsOpen && (
