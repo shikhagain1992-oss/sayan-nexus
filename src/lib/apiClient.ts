@@ -76,43 +76,65 @@ export async function fetchNexusApi<T = Record<string, unknown>>(
     };
   }
 
-  try {
-    const res = await fetch(resolveApiUrl(apiPath), {
-      method,
-      headers,
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-    });
+  const targetUrl = resolveApiUrl(apiPath);
+  const isRemoteBackend = Boolean(getApiBaseUrl());
+  const maxAttempts = isRemoteBackend ? 2 : 1;
 
-    const contentType = res.headers.get('content-type') || '';
-    if (!contentType.includes('application/json')) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const res = await fetch(targetUrl, {
+        method,
+        headers,
+        body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      });
+
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        if (attempt < maxAttempts && (res.status === 502 || res.status === 503 || res.status === 504)) {
+          await new Promise((r) => setTimeout(r, 3000));
+          continue;
+        }
+        return {
+          ok: false,
+          status: res.status,
+          data: null,
+          backendUnavailable: true,
+          error:
+            'Backend API is not connected on this static deployment. Set VITE_API_BASE_URL to your deployed SAYAN NEXUS Express server.',
+        };
+      }
+
+      const data = (await res.json()) as T & { error?: string };
+      if (!res.ok) {
+        return {
+          ok: false,
+          status: res.status,
+          data,
+          error: data?.error || `Request failed with HTTP ${res.status}.`,
+        };
+      }
+
+      return { ok: true, status: res.status, data };
+    } catch {
+      if (attempt < maxAttempts) {
+        await new Promise((r) => setTimeout(r, 3000));
+        continue;
+      }
       return {
         ok: false,
-        status: res.status,
+        status: 0,
         data: null,
         backendUnavailable: true,
-        error:
-          'Backend API is not connected on this static deployment. Set VITE_API_BASE_URL to your deployed SAYAN NEXUS Express server.',
+        error: 'Unable to reach the SAYAN NEXUS backend server.',
       };
     }
-
-    const data = (await res.json()) as T & { error?: string };
-    if (!res.ok) {
-      return {
-        ok: false,
-        status: res.status,
-        data,
-        error: data?.error || `Request failed with HTTP ${res.status}.`,
-      };
-    }
-
-    return { ok: true, status: res.status, data };
-  } catch {
-    return {
-      ok: false,
-      status: 0,
-      data: null,
-      backendUnavailable: true,
-      error: 'Unable to reach the SAYAN NEXUS backend server.',
-    };
   }
+
+  return {
+    ok: false,
+    status: 0,
+    data: null,
+    backendUnavailable: true,
+    error: 'Unable to reach the SAYAN NEXUS backend server.',
+  };
 }
