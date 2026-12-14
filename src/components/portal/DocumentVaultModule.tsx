@@ -378,6 +378,10 @@ export function DocumentVaultModule() {
       }
       setStatusMsg(`"${fileDoc.displayName}" is now synced to the cloud and visible on all devices.`);
       await refreshWorkspaceData();
+    } catch (err) {
+      setStatusMsg(
+        err instanceof Error ? `Cloud sync failed: ${err.message}` : 'Cloud sync failed. Please try again.'
+      );
     } finally {
       setUploading(false);
     }
@@ -457,6 +461,10 @@ export function DocumentVaultModule() {
       setNewGroupSensitive(false);
       setQueuedFiles([]);
       setAddModalOpen(false);
+    } catch (err) {
+      setStatusMsg(
+        err instanceof Error ? `Could not save to Vault: ${err.message}` : 'Could not save to Vault. Please try again.'
+      );
     } finally {
       setUploading(false);
     }
@@ -470,6 +478,10 @@ export function DocumentVaultModule() {
         activeGroup,
         Array.from(filesList),
         activeGroupFiles.map((f) => f.displayName)
+      );
+    } catch (err) {
+      setStatusMsg(
+        err instanceof Error ? `Upload failed: ${err.message}` : 'Upload failed. Please try again.'
       );
     } finally {
       setUploading(false);

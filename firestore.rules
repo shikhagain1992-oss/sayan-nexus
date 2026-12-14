@@ -32,7 +32,7 @@ service cloud.firestore {
     }
 
     function isSuperAdmin() {
-      return isVerified() && request.auth.token.email == 'shikhagain1992@gmail.com';
+      return isVerified() && request.auth.token.email.lower() == 'shikhagain1992@gmail.com';
     }
 
     function hasAuthDoc() {
@@ -262,7 +262,15 @@ service cloud.firestore {
       return !(field in data) || (
         data[field] is string &&
         data[field].size() <= maxLen &&
-        (data[field].size() == 0 || data[field].matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$'))
+        (
+          data[field].size() == 0 ||
+          (data[field].size() > 23 && (
+            data[field][0:23] == 'data:image/jpeg;base64,' ||
+            data[field][0:22] == 'data:image/jpg;base64,' ||
+            data[field][0:22] == 'data:image/png;base64,' ||
+            data[field][0:23] == 'data:image/webp;base64,'
+          ))
+        )
       );
     }
 

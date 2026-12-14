@@ -431,11 +431,17 @@ export function NexusProvider({ children }: { children: React.ReactNode }) {
           'vault',
           'github',
         ],
-        sessionTimeoutMins: partial.sessionTimeoutMins ?? preferences?.sessionTimeoutMins ?? 60,
-        linkedWorkspaceEmail:
+        sessionTimeoutMins: Math.min(
+          240,
+          Math.max(5, Number(partial.sessionTimeoutMins ?? preferences?.sessionTimeoutMins ?? 60) || 60)
+        ),
+        linkedWorkspaceEmail: (
           partial.linkedWorkspaceEmail !== undefined
             ? partial.linkedWorkspaceEmail
-            : preferences?.linkedWorkspaceEmail ?? linkedWorkspaceEmail,
+            : preferences?.linkedWorkspaceEmail ?? linkedWorkspaceEmail
+        )
+          .trim()
+          .slice(0, 200),
         updatedAt: serverTimestamp(),
       };
       setPreferences(merged);

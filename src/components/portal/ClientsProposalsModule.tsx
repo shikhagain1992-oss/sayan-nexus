@@ -124,9 +124,11 @@ export function ClientsProposalsModule({ initialTab }: ClientsProposalsModulePro
   const handleSaveClientEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingClient) return;
+    const cleanEmail = editEmail.trim().slice(0, 200);
+    const finalEmail = cleanEmail.length >= 3 ? cleanEmail : editingClient.email;
     await updateDoc(doc(db, 'clients', editingClient.id), {
       phone: editPhone.trim().slice(0, 40),
-      email: editEmail.trim().slice(0, 200),
+      email: finalEmail,
       company: editCompany.trim().slice(0, 140),
       notes: editNotes.trim().slice(0, 2000),
       updatedAt: serverTimestamp(),
